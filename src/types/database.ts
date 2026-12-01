@@ -1062,6 +1062,7 @@ export type Database = {
           member_id: string | null
           account_id: string | null
           transfer_id: string | null
+          split_run_id: string | null
           amount: number
           description: string
           category: string | null
@@ -1080,6 +1081,7 @@ export type Database = {
           member_id?: string | null
           account_id?: string | null
           transfer_id?: string | null
+          split_run_id?: string | null
           amount: number
           description: string
           category?: string | null
@@ -1098,6 +1100,7 @@ export type Database = {
           member_id?: string | null
           account_id?: string | null
           transfer_id?: string | null
+          split_run_id?: string | null
           amount?: number
           description?: string
           category?: string | null
@@ -1120,6 +1123,7 @@ export type Database = {
           from_account: string | null
           paid_by: string | null
           paid_ref: string | null
+          split_run_id: string | null
           to_member: string
           amount: number
           description: string
@@ -1136,6 +1140,7 @@ export type Database = {
           from_account?: string | null
           paid_by?: string | null
           paid_ref?: string | null
+          split_run_id?: string | null
           to_member: string
           amount: number
           description: string
@@ -1152,6 +1157,7 @@ export type Database = {
           from_account?: string | null
           paid_by?: string | null
           paid_ref?: string | null
+          split_run_id?: string | null
           to_member?: string
           amount?: number
           description?: string
@@ -2326,6 +2332,7 @@ export type Database = {
       }
       set_finance_settings: { Args: { p_ws: string; p_settings: Json }; Returns: undefined }
       rename_finance_tag: { Args: { p_ws: string; p_old: string; p_new?: string | null }; Returns: undefined }
+      undo_split: { Args: { p_run: string }; Returns: undefined }
       move_money: { Args: { p_ws: string; p_from_account: string | null; p_from_member: string | null; p_to_account: string | null; p_to_member: string | null; p_amount: number; p_from_desc: string; p_to_desc: string; p_date?: string }; Returns: string }
       check_account_balance: { Args: { p_ws: string; p_account: string; p_bank: number; p_date?: string; p_note?: string; p_adjust?: boolean }; Returns: number }
       approve_finance_request: { Args: { p_id: string }; Returns: string }

@@ -4,7 +4,7 @@ import type { FinanceTransaction } from '@/types/finance'
 
 const row = (o: Partial<FinanceTransaction> = {}) => ({
   id: 'x', workspace_id: 'w', member_id: 'm', account_id: null, amount: -500, description: 'Cab', category: 'travel',
-  show_id: null, budget_id: null, project_id: null, tags: ['tour'], date: '2026-10-20', recorded_by: 'u', created_at: 't', transfer_id: null, ...o,
+  show_id: null, budget_id: null, project_id: null, tags: ['tour'], date: '2026-10-20', recorded_by: 'u', created_at: 't', transfer_id: null, split_run_id: null, ...o,
 }) as FinanceTransaction
 
 describe('transactionToInput', () => {

@@ -1,8 +1,12 @@
 'use client'
 
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
-import { useState } from 'react'
-import { Search, ChevronDown, Download } from 'lucide-react'
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { Search, ChevronDown, Download, Undo2 } from 'lucide-react'
+import { ReasonButton } from '@/components/ui/ReasonButton'
+import { useToast } from '@/components/ui/Toaster'
+import { undoSplit } from '@/actions/finance'
 import { cn } from '@/lib/utils'
 import { buildSplitReportPdf } from '@/lib/pdf/financeReports'
 import { Chip } from '@/components/ui/Chip'
@@ -25,7 +29,11 @@ function istDate(iso: string) {
 }
 
 export function SplitHistoryList({ runs, unpaidPendingIds }: Props) {
-  const { money: fmt, settings: moneySettings } = useMoney()
+  const { money: fmt, settings: moneySettings, canApprove } = useMoney()
+  const router = useRouter()
+  const toast = useToast()
+  const [undoing, startUndo] = useTransition()
+  const [undoingId, setUndoingId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -54,6 +62,34 @@ export function SplitHistoryList({ runs, unpaidPendingIds }: Props) {
       if (next.has(id)) next.delete(id); else next.add(id)
       return next
     })
+
+  // Why a split can't be taken back, or null when it can. The database checks the same rules again.
+  const undoBlockedFor = (run: SplitRun): string | null => {
+    if (run.reconstructed) return 'This split was rebuilt from old records, so it can’t be undone.'
+    const paid = run.payments.filter(p => p.kind === 'transfer' && !(p.pendingId && unpaid.has(p.pendingId)))
+    if (paid.length > 0) {
+      const p = paid[0]
+      return `${p.fromName} already paid ${p.toName} ${fmt(p.amount)}${paid.length > 1 ? `, and ${paid.length - 1} more payment${paid.length > 2 ? 's are' : ' is'} paid` : ''}. Undo ${paid.length > 1 ? 'those payments' : 'that payment'} first.`
+    }
+    const ids = new Set(run.shows.map(s => s.id))
+    if (runs.some(r => r.id !== run.id && r.created_at > run.created_at && r.shows.some(s => ids.has(s.id)))) {
+      return 'A show in this split was split again later. Undo the newer split first.'
+    }
+    return null
+  }
+
+  const undo = (run: SplitRun) => {
+    const titles = run.shows.map(s => s.title).join(' + ')
+    if (!window.confirm(`Undo the split for ${titles}? Its unpaid payments are removed and the show goes back to unsplit, so you can add a missed expense and split it again.`)) return
+    setUndoingId(run.id)
+    startUndo(async () => {
+      const res = await undoSplit(run.id)
+      setUndoingId(null)
+      if (res.error) { toast(res.error, 'error'); return }
+      toast('Split undone. The show is back to unsplit.', 'success')
+      router.refresh()
+    })
+  }
 
   const downloadReport = (run: SplitRun) => {
     const r = run.report
@@ -185,15 +221,23 @@ export function SplitHistoryList({ runs, unpaidPendingIds }: Props) {
                       })}
                     </div>
 
-                    {run.report && (
-                      <button
-                        type="button"
-                        onClick={() => downloadReport(run)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-brand-400 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-500"
-                      >
-                        <Download className="h-3.5 w-3.5" /> Download report
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {run.report && (
+                        <button
+                          type="button"
+                          onClick={() => downloadReport(run)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-brand-400 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-500"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Download report
+                        </button>
+                      )}
+                      {canApprove && (
+                        <ReasonButton type="button" variant="secondary" size="sm" onClick={() => undo(run)}
+                          loading={undoing && undoingId === run.id} blocked={undoBlockedFor(run)}>
+                          <Undo2 className="h-3.5 w-3.5" /> Undo split
+                        </ReasonButton>
+                      )}
+                    </div>
                   </div>
                 )}
               </section>

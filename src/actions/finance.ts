@@ -300,6 +300,8 @@ export async function splitShows(shows: ShowSplitInput[], payments: SplitPayment
 
   const now = new Date().toISOString()
   const today = todayISO()
+  // Everything this split creates carries its id, so the split can be undone as a whole later.
+  const runId = crypto.randomUUID()
   // Only tie transactions to a specific show when there's exactly one in
   // this batch — a pooled multi-show payment isn't any single show's alone.
   const showId = shows.length === 1 ? shows[0].showId : null
@@ -318,6 +320,7 @@ export async function splitShows(shows: ShowSplitInput[], payments: SplitPayment
       date: today,
       recorded_by: user.id,
       workspace_id: workspaceId,
+      split_run_id: runId,
     }))
     const { error: txErr } = await supabase.from('finance_transactions').insert(transactions)
     if (txErr) return { error: txErr.message }
@@ -334,6 +337,7 @@ export async function splitShows(shows: ShowSplitInput[], payments: SplitPayment
       category: 'split',
       show_id: showId,
       workspace_id: workspaceId,
+      split_run_id: runId,
     }))
     const { data: insertedPending, error: pendingErr } = await supabase.from('pending_payments').insert(pending).select('id')
     if (pendingErr) return { error: pendingErr.message }
@@ -378,6 +382,7 @@ export async function splitShows(shows: ShowSplitInput[], payments: SplitPayment
     return { id: shows[i]?.showId ?? '', title: rs.showTitle, date: row?.show_date ?? null, net: rs.net }
   })
   const { error: runErr } = await supabase.from('split_runs').insert({
+    id: runId,
     created_at: now,
     created_by: user.id,
     workspace_id: workspaceId,
@@ -393,6 +398,49 @@ export async function splitShows(shows: ShowSplitInput[], payments: SplitPayment
   revalidatePath('/finance')
   revalidatePath('/finance/split')
   redirect('/finance')
+}
+
+/**
+ * Takes a split back while none of its payments have been paid, so a missed expense can be added and the show split
+ * again. The database removes its unpaid payments, its "kept own share" entries and its history record, and puts the
+ * shows back to unsplit, all in one step. Anyone who was told they owe money hears that they no longer do.
+ */
+export async function undoSplit(runId: string): Promise<{ error?: string }> {
+  const permissionError = await requireTreasurer()
+  if (permissionError) return { error: permissionError }
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not authenticated' }
+
+  // Who to tell, read before the payments are gone.
+  const [{ data: run }, { data: owed }] = await Promise.all([
+    supabase.from('split_runs').select('shows').eq('id', runId).maybeSingle(),
+    supabase.from('pending_payments').select('from_member, amount').eq('split_run_id', runId).is('paid_at', null),
+  ])
+
+  const { error } = await supabase.rpc('undo_split', { p_run: runId })
+  if (error) {
+    if (/undo_split/.test(error.message) && /does not exist|schema cache|Could not find/.test(error.message)) {
+      return { error: 'Undoing a split isn’t switched on in the database yet. Run the undo split SQL first.' }
+    }
+    return { error: error.message }
+  }
+
+  const titles = ((run?.shows ?? []) as unknown as SplitRunShow[]).map(s => s.title).join(', ')
+  for (const p of owed ?? []) {
+    if (!p.from_member || p.from_member === user.id) continue
+    await sendNotification({
+      recipientId: p.from_member,
+      title: 'Split undone',
+      body: `You no longer owe ${await moneyText(p.amount)}${titles ? ` for ${titles}` : ''}. It may be split again.`,
+      link: '/finance',
+      type: 'payment_owed',
+    })
+  }
+
+  revalidatePath('/finance', 'layout')
+  revalidatePath('/shows', 'layout')
+  return {}
 }
 
 export async function exportTransactions(filters: {
