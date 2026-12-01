@@ -152,7 +152,10 @@ export default async function FinancePage() {
                 <Settings2 className="h-4 w-4" />
               </Link>
             )}
-            <MoveMoneyButton accounts={accounts} members={memberOptions} balances={acctBalances} />
+            {/* On a phone the header has no room for a fourth button, so Transfer funds sits with the money tools below. */}
+            <div className="hidden lg:block">
+              <MoveMoneyButton accounts={accounts} members={memberOptions} balances={acctBalances} />
+            </div>
             <div className="hidden lg:block">
               <AddTransactionModal members={memberOptions} shows={shows ?? []} budgets={budgets ?? []} />
             </div>
@@ -177,6 +180,9 @@ export default async function FinancePage() {
             <t.icon className="h-4 w-4 text-brand-600" /> {t.label}
           </Link>
         ))}
+        <div className="lg:hidden">
+          <MoveMoneyButton accounts={accounts} members={memberOptions} balances={acctBalances} className="rounded-full border-brand-200 px-4 py-2 font-bold" />
+        </div>
       </nav>
 
       {waiting.length > 0 && <WaitingToBePaid shows={waiting} />}
