@@ -3,6 +3,7 @@ import { PdfDoc, TABLE_THEME, COLORS, MARGIN, CONTENT_W } from './pdfDoc'
 import { todayISO, IST_TIME_ZONE } from '@/lib/shows'
 import { APP_NAME, APP_SLUG } from '@/lib/brand'
 import { formatMoneyPdf } from '@/lib/finance/settings'
+import type { CaPack, memberStatement } from '@/lib/finance/ca-pack'
 
 /** How a workspace names and formats its money in reports. Missing values keep the old defaults. */
 export interface ReportMoney { currency?: string; fundName?: string; ruleText?: string }
@@ -386,4 +387,104 @@ export function buildGroupedReportPdf(input: {
   if (input.note) pdf.paragraph(input.note, { size: 8, gap: 2 })
 
   pdf.save(`${APP_SLUG}-report-${todayISO()}.pdf`)
+}
+
+// ---- Year-end pack for the CA ------------------------------------------
+
+function table(pdf: PdfDoc, head: string[], body: (string | number)[][], rightFrom: number) {
+  autoTable(pdf.doc, {
+    ...TABLE_THEME,
+    startY: pdf.y + 1,
+    head: [head],
+    body: body.map(r => r.map(String)),
+    columnStyles: Object.fromEntries(head.map((_, i) => [i, i >= rightFrom ? { halign: 'right' as const, cellWidth: 'wrap' as const } : { cellWidth: 'auto' as const }])),
+    didDrawPage: pdf.onAutoTablePageDrawn,
+  })
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  pdf.syncAfterAutoTable((pdf.doc as any).lastAutoTable.finalY + 6)
+}
+
+/** The pack's summary on paper: totals, each person's earnings, TDS and the Band Fund. The detail is in the Excel file. */
+export function buildCaSummaryPdf(pack: CaPack, opts: { band: string; money?: ReportMoney }) {
+  applyReportMoney(opts.money)
+  const s = pack.summary
+  const pdf = new PdfDoc({
+    title: `${opts.band}: ${pack.label}`,
+    subtitleLines: [`1 April ${pack.from.slice(0, 4)} to 31 March ${pack.to.slice(0, 4)} · Summary for the CA`, `Generated ${today()}`],
+    footerNote: `${APP_NAME} · ${pack.label}`,
+  })
+
+  pdf.sectionHeading('Income')
+  pdf.keyValueRow('Show payments received', fmt(s.showIncomeReceived))
+  pdf.keyValueRow('TDS deducted on shows played this year', fmt(s.tds))
+  pdf.keyValueRow('Gross show income', fmt(s.grossShowIncome), { bold: true })
+  for (const o of s.otherIncome) pdf.keyValueRow(o.label, fmt(o.amount))
+  pdf.keyValueRow('Total money received', fmt(s.totalIncomeReceived), { bold: true, valueColor: COLORS.positive })
+
+  pdf.sectionHeading('Expenses')
+  for (const o of s.expenses) pdf.keyValueRow(o.label, fmt(o.amount))
+  pdf.keyValueRow('Total expenses', fmt(s.totalExpenses), { bold: true, valueColor: COLORS.negative })
+  pdf.divider(2, 4)
+  pdf.keyValueRow('Net (received minus expenses)', signed(s.net), { bold: true, size: 10.5, valueColor: s.net >= 0 ? COLORS.positive : COLORS.negative })
+
+  pdf.sectionHeading('Shared out')
+  pdf.keyValueRow('Splits made', String(s.splits))
+  pdf.keyValueRow('Shares paid to members (their income)', fmt(s.sharesToMembers))
+  pdf.keyValueRow('Paid back to members for money they spent', fmt(s.reimbursedToMembers))
+  pdf.keyValueRow(`Added to the ${fund}`, fmt(s.bandFundAdded))
+
+  if (pack.earningsByMember.length) {
+    pdf.sectionHeading('What each person got')
+    table(pdf, ['Person', 'Share (income)', 'Paid back', 'Splits'], pack.earningsByMember.map(m => [m.member, fmt(m.share), fmt(m.reimbursed), m.splits]), 1)
+  }
+  if (pack.shows.some(x => x.tds > 0)) {
+    pdf.sectionHeading('TDS by show')
+    table(pdf, ['Date', 'Show', 'Received', 'TDS', 'Certificate', 'Filed'],
+      pack.shows.filter(x => x.tds > 0).map(x => [x.date, x.title, fmt(x.received), fmt(x.tds), x.certificateReceived, x.tdsFiled]), 2)
+  }
+  if (pack.balances.length) {
+    pdf.sectionHeading(`${fund} balances`)
+    table(pdf, ['Held by', 'Opening (1 April)', 'Closing (31 March)', 'Change'], pack.balances.map(b => [b.holder, signed(b.opening), signed(b.closing), signed(b.change)]), 1)
+  }
+  const open = pack.open
+  const openCount = open.feesNotReceived.length + open.unpaidSplitPayments.length + open.tdsCertificates.length + open.tdsNotFiled.length
+  if (openCount) {
+    pdf.sectionHeading('Still open')
+    table(pdf, ['What', 'Details', 'Amount'], [
+      ...open.feesNotReceived.map(f => ['Show fee not received', `${f.title} (${f.date})`, f.fee !== null ? fmt(f.fee) : '']),
+      ...open.unpaidSplitPayments.map(p => ['Split payment not paid', `${p.from} to ${p.to}`, fmt(p.amount)]),
+      ...open.tdsCertificates.map(t => ['TDS certificate to collect', `${t.title} (${t.date})`, fmt(t.tds)]),
+      ...open.tdsNotFiled.map(t => ['TDS not filed', `${t.title} (${t.date})`, fmt(t.tds)]),
+    ], 2)
+  }
+  pdf.paragraph('Every entry, expense, split and the Band Fund before and after each split are in the Excel file of the same pack.', { size: 8, gap: 2 })
+  pdf.save(`${APP_SLUG}-${pack.label.replace(/\s+/g, '-').toLowerCase()}-summary.pdf`)
+}
+
+/** One person's earnings from the band for the year, to hand to their own CA. */
+export function buildMemberStatementPdf(pack: CaPack, st: ReturnType<typeof memberStatement>, opts: { band: string; money?: ReportMoney }) {
+  applyReportMoney(opts.money)
+  const pdf = new PdfDoc({
+    title: `${st.member}: earnings from ${opts.band}`,
+    subtitleLines: [`${pack.label} · 1 April ${pack.from.slice(0, 4)} to 31 March ${pack.to.slice(0, 4)}`, `Generated ${today()}`],
+    footerNote: `${APP_NAME} · ${st.member} · ${pack.label}`,
+  })
+  pdf.keyValueRow('Share from the band (income)', fmt(st.share), { bold: true, size: 10.5 })
+  pdf.keyValueRow('Paid back for money spent for the band (not income)', fmt(st.reimbursed))
+  if (st.fund) {
+    pdf.keyValueRow(`${fund} held on 1 April`, signed(st.fund.opening))
+    pdf.keyValueRow(`${fund} held on 31 March`, signed(st.fund.closing))
+  }
+  if (st.lines.length) {
+    pdf.sectionHeading('Split by split')
+    table(pdf, ['Split date', 'Show(s)', 'Share', 'Paid back'], st.lines.map(l => [l.splitDate, l.note ? `${l.shows} (${l.note})` : l.shows, fmt(l.share), fmt(l.reimbursed)]), 2)
+  } else {
+    pdf.paragraph('No splits for this person in this year.', { gap: 2 })
+  }
+  if (st.unpaid.length) {
+    pdf.sectionHeading('Still to be paid to you')
+    table(pdf, ['Date', 'From', 'Amount'], st.unpaid.map(p => [p.date, p.from, fmt(p.amount)]), 2)
+  }
+  pdf.paragraph('The share is what the band split to this person. Amounts are as recorded in the band\'s books.', { size: 8, gap: 2 })
+  pdf.save(`${APP_SLUG}-${st.member.replace(/\s+/g, '-').toLowerCase()}-${pack.label.replace(/\s+/g, '-').toLowerCase()}.pdf`)
 }

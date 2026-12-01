@@ -242,6 +242,25 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Chart colours. Each has a job that stays the same on every chart: money in, money out, paid back, the fund.
+   Checked for colour blindness and contrast on the light and dark cards; dark has its own steps, not a flip. */
+.viz {
+  --viz-in: #2a78d6;
+  --viz-out: #eb6834;
+  --viz-back: #1baf7a;
+  --viz-fund: #6250d6;
+  --viz-grid: #e1e0d9;
+  --viz-axis: #c3c2b7;
+}
+.dark .viz {
+  --viz-in: #3987e5;
+  --viz-out: #d95926;
+  --viz-back: #199e70;
+  --viz-fund: #9085e9;
+  --viz-grid: #2c2c2a;
+  --viz-axis: #383835;
+}
+
 /* Scrolls when it has to, but without a visible bar */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
