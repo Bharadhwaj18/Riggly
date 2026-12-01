@@ -38,8 +38,10 @@ export async function moveMoney(input: { from: string; to: string; amount: numbe
   const supabase = await createClient()
   const { error } = await supabase.rpc('move_money', {
     p_ws: ctx.current.workspace.id,
-    p_from_account: from.account ?? undefined, p_from_member: from.member ?? undefined,
-    p_to_account: to.account ?? undefined, p_to_member: to.member ?? undefined,
+    // The empty side of each place is sent as an explicit null. Leaving it out makes the database API look for a
+    // function with fewer parameters, find none, and report that move_money doesn't exist.
+    p_from_account: from.account, p_from_member: from.member,
+    p_to_account: to.account, p_to_member: to.member,
     p_amount: input.amount, p_from_desc: text.out, p_to_desc: text.in, p_date: input.date ?? todayISO(),
   })
   if (error) return { error: friendly(error.message) }

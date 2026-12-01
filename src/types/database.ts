@@ -2326,7 +2326,7 @@ export type Database = {
       }
       set_finance_settings: { Args: { p_ws: string; p_settings: Json }; Returns: undefined }
       rename_finance_tag: { Args: { p_ws: string; p_old: string; p_new?: string | null }; Returns: undefined }
-      move_money: { Args: { p_ws: string; p_from_account?: string; p_from_member?: string; p_to_account?: string; p_to_member?: string; p_amount: number; p_from_desc: string; p_to_desc: string; p_date?: string }; Returns: string }
+      move_money: { Args: { p_ws: string; p_from_account: string | null; p_from_member: string | null; p_to_account: string | null; p_to_member: string | null; p_amount: number; p_from_desc: string; p_to_desc: string; p_date?: string }; Returns: string }
       check_account_balance: { Args: { p_ws: string; p_account: string; p_bank: number; p_date?: string; p_note?: string; p_adjust?: boolean }; Returns: number }
       approve_finance_request: { Args: { p_id: string }; Returns: string }
       approve_all_finance_requests: { Args: { p_ws: string }; Returns: number }
