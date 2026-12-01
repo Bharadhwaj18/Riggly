@@ -19,14 +19,15 @@ describe('holderColumns', () => {
 })
 
 describe('validateMove', () => {
-  it('allows account to account, and account with a pocket either way', () => {
+  it('allows account to account, account with a pocket either way, and one member to another', () => {
     expect(validateMove(cash, bank, 3000)).toBeNull()
     expect(validateMove('user-1', bank, 500)).toBeNull()
     expect(validateMove(bank, 'user-1', 2000)).toBeNull()
+    expect(validateMove('user-1', 'user-2', 2000)).toBeNull()
   })
   it('turns down moves that make no sense', () => {
     expect(validateMove(bank, bank, 100)).toMatch(/two different/)
-    expect(validateMove('user-1', 'user-2', 100)).toMatch(/band account/)
+    expect(validateMove('user-1', 'user-1', 100)).toMatch(/two different/)
     expect(validateMove('', bank, 100)).toMatch(/Choose where/)
     expect(validateMove(cash, bank, 0)).toMatch(/above zero/)
     expect(validateMove(cash, bank, Number.NaN)).toMatch(/above zero/)

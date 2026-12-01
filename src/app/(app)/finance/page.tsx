@@ -152,6 +152,7 @@ export default async function FinancePage() {
                 <Settings2 className="h-4 w-4" />
               </Link>
             )}
+            <MoveMoneyButton accounts={accounts} members={memberOptions} balances={acctBalances} />
             <div className="hidden lg:block">
               <AddTransactionModal members={memberOptions} shows={shows ?? []} budgets={budgets ?? []} />
             </div>
@@ -198,7 +199,6 @@ export default async function FinancePage() {
             <SectionLabel>Balances</SectionLabel>
             {settings.features.accounts && (
               <div className="flex items-center gap-2">
-                {accounts.some(a => !a.archived) && <MoveMoneyButton accounts={accounts} members={memberOptions} balances={acctBalances} variant="ghost" />}
                 {canEditSettings && (
                   <Link href="/settings/money" className="inline-flex items-center gap-1 text-sm font-extrabold text-brand-600 hover:underline">
                     <Settings2 className="h-3.5 w-3.5" />Accounts

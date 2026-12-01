@@ -15,7 +15,7 @@ function friendly(message: string) {
 }
 
 /**
- * Moves money between two places it can live: a band account, or a member's pocket (at least one side an account).
+ * Transfers funds between any two places money can live: a band account or a member's pocket, in any combination.
  * It isn't income or spending. Both sides are saved together by the database, so they can't get out of step.
  */
 export async function moveMoney(input: { from: string; to: string; amount: number; note?: string; date?: string }): Promise<{ error?: string }> {
@@ -24,10 +24,11 @@ export async function moveMoney(input: { from: string; to: string; amount: numbe
   const ctx = await getWorkspaceContext()
   if (!ctx) return { error: 'Not authenticated' }
   if (!isFinanceApprover(ctx.current)) return { error: 'Only an admin or treasurer can move money.' }
-  if (!(await getCachedFinanceSettings()).features.accounts) return { error: 'Band accounts are switched off for this workspace.' }
 
   const from = holderColumns(input.from)!
   const to = holderColumns(input.to)!
+  // Member to member needs no band account, so only a transfer that touches one needs the accounts feature on.
+  if ((from.account || to.account) && !(await getCachedFinanceSettings()).features.accounts) return { error: 'Band accounts are switched off for this workspace.' }
   const [accounts, profiles] = await Promise.all([getCachedFinanceAccounts(), getCachedAllProfiles()])
   // Saved descriptions use real names, never "You": other people read them later.
   const nameOf = (h: { account: string | null; member: string | null }) =>

@@ -28,20 +28,20 @@ interface Props {
 const inputCls = 'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400'
 const labelCls = 'mb-1.5 block text-xs font-bold text-gray-700'
 
-/** "Move money": shift money between an account and another account or a member's pocket. Not income or spending. */
+/** "Transfer funds": shift money between any two places, a band account or a member. Not income or spending. */
 export function MoveMoneyButton({ accounts, members, balances, from, variant = 'secondary', className }: Props) {
   const { canApprove } = useMoney()
   const [open, setOpen] = useState(false)
   const active = activeAccounts(accounts)
-  // Accounts are run by admins and treasurers, so moving money is theirs to do.
-  if (!canApprove || active.length === 0) return null
+  // Moving money is for admins and treasurers, who run the band's money.
+  if (!canApprove || (members.length < 2 && active.length === 0)) return null
 
   return (
     <>
       <Button type="button" variant={variant} size="sm" className={className} onClick={() => setOpen(true)}>
-        <ArrowRightLeft className="h-4 w-4" />Move money
+        <ArrowRightLeft className="h-4 w-4" />Transfer funds
       </Button>
-      <Modal open={open} onOpenChange={setOpen} title="Move money" className="max-w-[460px] rounded-2xl">
+      <Modal open={open} onOpenChange={setOpen} title="Transfer funds" className="max-w-[460px] rounded-2xl">
         {open && <MoveForm accounts={active} members={members} balances={balances ?? {}} from={from} onDone={() => setOpen(false)} />}
       </Modal>
     </>
@@ -52,20 +52,19 @@ function MoveForm({ accounts, members, balances, from: fromProp, onDone }: { acc
   const router = useRouter()
   const toast = useToast()
   const { money, symbol } = useMoney()
-  const me = members.find(m => m.isYou)
-  const first = fromProp ?? accountValue(accounts[0].id)
-  // Default destination: the next account if there is one, otherwise the person moving it.
-  const second = accounts.map(a => accountValue(a.id)).find(v => v !== first) ?? me?.id ?? ''
+  const holders = [
+    ...accounts.map(a => ({ value: accountValue(a.id), label: balances[a.id] !== undefined ? `${a.name} · ${money(balances[a.id])}` : a.name })),
+    ...members.map(m => ({ value: m.id, label: m.isYou ? 'Me' : m.name })),
+  ]
+  // Starts from the account you came from, or the first place listed; goes to the next one along.
+  const first = fromProp ?? holders[0]?.value ?? ''
+  const second = holders.find(h => h.value !== first)?.value ?? ''
   const [from, setFrom] = useState(first)
   const [to, setTo] = useState(second)
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [pending, startTransition] = useTransition()
 
-  const holders = [
-    ...accounts.map(a => ({ value: accountValue(a.id), label: balances[a.id] !== undefined ? `${a.name} · ${money(balances[a.id])}` : a.name })),
-    ...members.map(m => ({ value: m.id, label: m.isYou ? 'Me' : m.name })),
-  ]
   const value = parseFloat(amount)
   const problem = validateMove(from, to, value)
   const fromAccount = accountIdOf(from)
@@ -77,7 +76,7 @@ function MoveForm({ accounts, members, balances, from: fromProp, onDone }: { acc
     startTransition(async () => {
       const res = await moveMoney({ from, to, amount: value, note })
       if (res.error) { toast(res.error, 'error'); return }
-      toast('Money moved', 'success')
+      toast('Funds transferred', 'success')
       router.refresh()
       onDone()
     })
@@ -94,7 +93,7 @@ function MoveForm({ accounts, members, balances, from: fromProp, onDone }: { acc
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm leading-relaxed text-gray-600">For cash you put into the bank, or money you take out. It isn’t income or spending, so reports leave it out.</p>
+      <p className="text-sm leading-relaxed text-gray-600">Move money from one place to another: a band account or a member. For a bank deposit, a withdrawal, or cash handed to someone. It isn’t income or spending, so reports leave it out.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {select('move-from', 'From', from, setFrom)}
         {select('move-to', 'To', to, setTo)}
@@ -114,7 +113,7 @@ function MoveForm({ accounts, members, balances, from: fromProp, onDone }: { acc
       </div>
       <div className="flex justify-end gap-3 pt-1">
         <Button type="button" variant="secondary" onClick={onDone}>Cancel</Button>
-        <Button type="submit" loading={pending} disabled={!!problem}>{Number.isFinite(value) && value > 0 ? `Move ${money(value)}` : 'Move money'}</Button>
+        <Button type="submit" loading={pending} disabled={!!problem}>{Number.isFinite(value) && value > 0 ? `Transfer ${money(value)}` : 'Transfer funds'}</Button>
       </div>
     </form>
   )

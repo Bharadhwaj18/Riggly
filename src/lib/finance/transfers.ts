@@ -1,4 +1,4 @@
-// Move money: shift money between two places it can live (an account, or a member's pocket).
+// Transfer funds: shift money between any two places it can live (an account, or a member's pocket).
 // A holder is carried as "acct:<id>" for an account, or a member's id.
 
 import { accountIdOf } from './accounts'
@@ -19,7 +19,6 @@ export function validateMove(from: string, to: string, amount: number): string |
   const b = holderColumns(to)
   if (!a || !b) return 'Choose where the money comes from and where it goes.'
   if (a.account === b.account && a.member === b.member) return 'Choose two different places.'
-  if (!a.account && !b.account) return 'A move needs a band account on one side.'
   if (!Number.isFinite(amount) || amount <= 0) return 'Enter an amount above zero.'
   return null
 }
