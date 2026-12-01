@@ -7,6 +7,7 @@ import { splitShows, type ShowSplitInput, type SplitPayment } from '@/actions/fi
 import { describeSplitRule, splitRulesFrom } from '@/lib/finance/settings'
 import { computeEntitlements, computeBalanceTopUp, computeShowSettlement, poolShowSettlements, routeSettlement, settlementMemberIds, type Payment } from '@/lib/finance/settlement'
 import { Button } from '@/components/ui/Button'
+import { ReasonButton } from '@/components/ui/ReasonButton'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { SegmentedTabs } from '@/components/ui/Chip'
 import { useToast } from '@/components/ui/Toaster'
@@ -325,11 +326,15 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
     })
   }
 
-  const showsReady = perShow.length > 0 && perShow.every(p => p.involved.length > 0)
+  // A show with nobody ticked is fine: its whole net goes to the fund (see computeEntitlements).
+  const showsReady = perShow.length > 0
   // Auto mode can always confirm once shows are ready — the algorithm
   // routes everything. Manual mode also needs every recipient's full
   // amount actually assigned to a payer first.
   const canConfirm = showsReady && (mode === 'auto' || manualFullyAssigned)
+  const confirmBlocked = canConfirm ? null
+    : !showsReady ? 'Pick at least one show to split first.'
+    : 'Everyone owed money needs their full amount assigned to who pays them, under “Who gets what”.'
 
   const accountName = (id: string) => accounts.find(a => a.id === accountIdOf(id))?.name ?? 'Account'
   const nameOf = (id: string) => accountIdOf(id) ? accountName(id) : members.find(m => m.id === id)?.name ?? 'Unknown'
@@ -624,6 +629,16 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
                   aria-label={`${moneySettings.fundName} percentage`}
                   className="w-full cursor-pointer accent-brand-400" />
                 <div className="mt-1 flex justify-between text-xs font-semibold text-gray-400"><span>0%</span><span>100%</span></div>
+                {/* The ends of a thin slider are hard to hit on a phone, so both have a button of their own. */}
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {[{ pct: 0, label: 'All to members' }, { pct: 100, label: `All to ${moneySettings.fundName}` }].map(o => (
+                    <button key={o.pct} type="button" onClick={() => setBandPct(o.pct)} aria-pressed={bandPct === o.pct}
+                      className={cn('min-h-11 rounded-xl border px-3 py-2 text-sm font-bold transition-colors',
+                        bandPct === o.pct ? 'border-brand-400 bg-brand-400 text-white' : 'border-brand-200 bg-white text-gray-700 hover:bg-brand-50')}>
+                      {o.pct}% · {o.label}
+                    </button>
+                  ))}
+                </div>
               </>
             )}
             <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-xs text-gray-600">
@@ -923,9 +938,9 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
               <div className="flex justify-between gap-3"><dt className="text-hero-muted">Transfers</dt><dd className="font-bold tabular-nums">{transferCount}</dd></div>
             </dl>
           </div>
-          <Button className="w-full" size="lg" onClick={handleSplit} loading={isPending} disabled={!canConfirm}>
+          <ReasonButton className="w-full" size="lg" onClick={handleSplit} loading={isPending} blocked={confirmBlocked}>
             Confirm split
-          </Button>
+          </ReasonButton>
           {showsReady && (
             <Button variant="secondary" className="w-full" onClick={handleDownloadReport} loading={isDownloading}>
               <Download className="h-4 w-4" /> Download report
@@ -945,9 +960,9 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
           <p className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-gray-500">Total {fmt(totalNet)}</p>
           <p className="truncate text-xs text-gray-500">{transferCount} transfer{transferCount !== 1 ? 's' : ''} · fund +{fmt(totalBandFund)}</p>
         </div>
-        <Button onClick={handleSplit} loading={isPending} disabled={!canConfirm}>
+        <ReasonButton onClick={handleSplit} loading={isPending} blocked={confirmBlocked}>
           Confirm split
-        </Button>
+        </ReasonButton>
       </div>
     </div>
   )

@@ -66,7 +66,8 @@ export function computeEntitlements(
 
   if (rules.fixed) return fixedEntitlements(afterCuts, involvedMemberIds, rules.fixed, overrides, cutShares)
 
-  const bandFundAmount = round2((afterCuts * bandFundPct) / 100)
+  // With nobody sharing the show, everything left goes to the fund rather than to no one.
+  const bandFundAmount = involvedMemberIds.length === 0 ? afterCuts : round2((afterCuts * bandFundPct) / 100)
   const memberPool = round2(afterCuts - bandFundAmount)
 
   const weightOf = (id: string) => {

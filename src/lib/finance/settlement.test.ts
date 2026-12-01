@@ -37,6 +37,16 @@ describe('computeEntitlements', () => {
     expect(memberShares).toEqual({ a: round(800 / 3), b: round(800 / 3), c: round(800 / 3) })
   })
 
+  it('puts everything in the band fund at 100%, or when nobody shares the show', () => {
+    expect(computeEntitlements(1000, ['a', 'b'], 100)).toMatchObject({ bandFundAmount: 1000, memberShares: { a: 0, b: 0 } })
+    expect(computeEntitlements(1000, [], 20)).toMatchObject({ bandFundAmount: 1000, memberShares: {} })
+    expect(computeEntitlements(1000, [], 20, {}, { fixed: {} })).toMatchObject({ bandFundAmount: 1000 })
+  })
+
+  it('gives the band fund nothing at 0%', () => {
+    expect(computeEntitlements(1000, ['a', 'b'], 0)).toMatchObject({ bandFundAmount: 0, memberShares: { a: 500, b: 500 } })
+  })
+
   it('honors overrides and recomputes the remaining equal share', () => {
     const { memberShares, bandFundAmount } = computeEntitlements(1000, ['a', 'b', 'c'], 20, { a: 100 })
     expect(bandFundAmount).toBe(200)
