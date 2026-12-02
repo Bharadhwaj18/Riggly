@@ -7,7 +7,13 @@
 export type CellKind = 'text' | 'money' | 'number' | 'percent' | 'date'
 export type Cell = string | number | null | undefined
 
-export interface SheetColumn { header: string; kind?: CellKind; width?: number }
+export interface SheetColumn {
+  header: string
+  kind?: CellKind
+  width?: number
+  /** Left out of the PDF (which is narrower than a spreadsheet) when false. Always in Excel, CSV and on screen. */
+  pdf?: boolean
+}
 export interface Sheet {
   /** Tab name. Excel allows 31 characters and no : \ / ? * [ ] */
   name: string
@@ -110,6 +116,17 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
+
+/** Sheets as CSV text: each sheet's name, its header and its rows, with a blank line between sheets. */
+export function sheetsCsv(sheets: Sheet[]): string {
+  const q = (v: Cell) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : `"${v.replace(/"/g, '""')}"`)
+  return sheets.map(s => [
+    ...(sheets.length > 1 ? [q(s.name)] : []),
+    s.columns.map(c => q(c.header)).join(','),
+    ...s.rows.map(r => r.map(q).join(',')),
+    ...(s.total ? [s.total.map(q).join(',')] : []),
+  ].join('\n')).join('\n\n')
+}
 
 /** Builds the .xlsx file's bytes. */
 export function buildXlsx(sheets: Sheet[]): Uint8Array {

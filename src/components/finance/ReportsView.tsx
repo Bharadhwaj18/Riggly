@@ -30,6 +30,8 @@ interface Props {
   memberNames: Record<string, string>
   projectNames: Record<string, string>
   showTitles: Record<string, string>
+  /** Set by the Reports page, which has its own period picker: the "When" chips are then hidden and this range is used. */
+  range?: { from: string; to: string; label: string }
 }
 
 type Period = 'this-month' | 'last-month' | 'this-year' | 'last-year' | 'all' | 'custom'
@@ -62,7 +64,7 @@ function monthName(key: string) {
   return new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(key + '-01T00:00:00Z'))
 }
 
-export function ReportsView({ entries, today, memberNames, projectNames, showTitles }: Props) {
+export function ReportsView({ entries, today, memberNames, projectNames, showTitles, range: given }: Props) {
   const { settings, money, signed } = useMoney()
   const toast = useToast()
   const [period, setPeriod] = useState<Period>('this-year')
@@ -80,7 +82,7 @@ export function ReportsView({ entries, today, memberNames, projectNames, showTit
   ]
   const group = groupOptions.find(g => g.value === groupBy) ?? groupOptions[0]
 
-  const [start, end] = range(period, today, from, to)
+  const [start, end] = given ? [given.from, given.to] : range(period, today, from, to)
   const inPeriod = useMemo(() => entries.filter(e => e.date >= start && e.date <= end), [entries, start, end])
   const totals = summarise(inPeriod)
 
@@ -98,7 +100,7 @@ export function ReportsView({ entries, today, memberNames, projectNames, showTit
   }, [inPeriod, group.value, settings, projectNames, memberNames, showTitles])
 
   const maxAbs = Math.max(1, ...groups.map(g => Math.max(g.totals.moneyIn, g.totals.moneyOut)))
-  const periodLabel = period === 'custom'
+  const periodLabel = given ? given.label : period === 'custom'
     ? `${from || 'the start'} to ${to || 'today'}`
     : PERIODS.find(p => p.value === period)!.label
   const tagNote = group.value === 'tag' ? 'An entry with more than one tag is counted under each of them, so rows can add up to more than the total.' : undefined
@@ -132,7 +134,7 @@ export function ReportsView({ entries, today, memberNames, projectNames, showTit
   return (
     <div className="space-y-5">
       <section className="space-y-3 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm">
-        <div>
+        {!given && <div>
           <p className="mb-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-gray-500">When</p>
           <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
             {PERIODS.map(p => <Chip key={p.value} active={period === p.value} onClick={() => setPeriod(p.value)}>{p.label}</Chip>)}
@@ -143,7 +145,7 @@ export function ReportsView({ entries, today, memberNames, projectNames, showTit
               <Input type="date" aria-label="To" value={to} onChange={e => setTo(e.target.value)} />
             </div>
           )}
-        </div>
+        </div>}
         <div>
           <p className="mb-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-gray-500">Total by</p>
           <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">

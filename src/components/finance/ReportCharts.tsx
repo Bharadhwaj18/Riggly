@@ -4,24 +4,24 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, AlertTriangle } from 'lucide-react'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { currencySymbol } from '@/lib/finance/settings'
-import type { CaPack } from '@/lib/finance/ca-pack'
+import type { Report } from '@/lib/finance/report'
 import { cn } from '@/lib/utils'
 
 /**
- * The year at a glance, drawn from the same CA pack as the Excel file: money in and out by month, what each person
- * got, where the spending went, the Band Fund after every split, and TDS paperwork. Colours keep one meaning across
+ * Any period at a glance, drawn from the same report as the tables and downloads: money in and out over time, what
+ * each person got, where the spending went, the Band Fund after every split, and TDS paperwork. Colours keep one meaning across
  * every chart (blue in, orange out, green paid back, violet the fund), and every mark shows its numbers on hover or focus.
  */
-export function YearCharts({ pack }: { pack: CaPack }) {
+export function ReportCharts({ report }: { report: Report }) {
   const { settings } = useMoney()
   return (
     <div className="viz grid gap-4 lg:grid-cols-2">
-      <MonthlyChart pack={pack} />
-      <PeopleChart pack={pack} />
-      <ExpensesChart pack={pack} />
-      <FundChart pack={pack} fundName={settings.fundName} />
-      <HoldersChart pack={pack} fundName={settings.fundName} />
-      <TdsTiles pack={pack} />
+      <MonthlyChart report={report} />
+      <PeopleChart report={report} />
+      <ExpensesChart report={report} />
+      <FundChart report={report} fundName={settings.fundName} />
+      <HoldersChart report={report} fundName={settings.fundName} />
+      <TdsTiles report={report} />
     </div>
   )
 }
@@ -96,8 +96,6 @@ function Empty({ text }: { text: string }) {
   return <p className="py-8 text-center text-sm text-gray-500">{text}</p>
 }
 
-const monthLong = (key: string) => new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${key}-01T00:00:00Z`))
-const monthShort = (key: string) => new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(new Date(`${key}-01T00:00:00Z`))
 const dayShort = (d: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
 
 /** Round numbers for a y axis: 0 and three steps up to just past the top. */
@@ -111,26 +109,31 @@ function ticks(max: number) {
 
 // ---- Money in and out by month (grouped bars) ---------------------------
 
-function MonthlyChart({ pack }: { pack: CaPack }) {
+function MonthlyChart({ report }: { report: Report }) {
   const { money, compact } = useCompact()
   const [hover, setHover] = useState<number | null>(null)
   const [asTable, setAsTable] = useState(false)
-  const max = Math.max(0, ...pack.monthly.flatMap(m => [m.income, m.expenses]))
+  const points = report.series.points
+  const n = Math.max(1, points.length)
+  const unit = report.series.granularity === 'week' ? 'week' : 'month'
+  const max = Math.max(0, ...points.flatMap(m => [m.income, m.expenses]))
   const t = ticks(max)
   const top = t[t.length - 1] || 1
   const any = max > 0
-  const h = hover !== null ? pack.monthly[hover] : null
+  const h = hover !== null ? points[hover] : null
+  // With many bars, label every few so the labels never touch.
+  const every = n > 24 ? 4 : n > 12 ? 2 : 1
 
   return (
-    <Card title="Money in and out, month by month" subtitle={`${pack.label}, April to March. Split payouts and moved money left out.`}
+    <Card title={`Money in and out, ${unit} by ${unit}`} subtitle={`${report.label}. Split payouts and moved money left out.`}
       className="lg:col-span-2"
       legend={<div className="flex items-center gap-3"><Legend items={[{ label: 'Money in', color: 'var(--viz-in)' }, { label: 'Money out', color: 'var(--viz-out)' }]} />
         <button type="button" onClick={() => setAsTable(v => !v)} className="text-xs font-bold text-brand-600 underline-offset-2 hover:underline">{asTable ? 'Chart' : 'Table'}</button></div>}>
-      {!any ? <Empty text="Nothing came in or went out this year yet." /> : asTable ? (
+      {!any ? <Empty text="Nothing came in or went out in this period." /> : asTable ? (
         <table className="w-full text-sm">
-          <thead><tr className="text-left text-[10px] font-extrabold uppercase tracking-[0.12em] text-gray-500"><th className="py-1">Month</th><th className="py-1 text-right">In</th><th className="py-1 text-right">Out</th><th className="py-1 text-right">Net</th></tr></thead>
+          <thead><tr className="text-left text-[10px] font-extrabold uppercase tracking-[0.12em] text-gray-500"><th className="py-1">{unit === 'week' ? 'Week' : 'Month'}</th><th className="py-1 text-right">In</th><th className="py-1 text-right">Out</th><th className="py-1 text-right">Net</th></tr></thead>
           <tbody className="divide-y divide-brand-100 tabular-nums">
-            {pack.monthly.map(m => <tr key={m.month}><td className="py-1.5">{monthLong(m.month)}</td><td className="py-1.5 text-right">{money(m.income)}</td><td className="py-1.5 text-right">{money(m.expenses)}</td><td className="py-1.5 text-right font-semibold">{m.income - m.expenses < 0 ? '-' : ''}{money(m.income - m.expenses)}</td></tr>)}
+            {points.map(m => <tr key={m.key}><td className="py-1.5">{m.long}</td><td className="py-1.5 text-right">{money(m.income)}</td><td className="py-1.5 text-right">{money(m.expenses)}</td><td className="py-1.5 text-right font-semibold">{m.income - m.expenses < 0 ? '-' : ''}{money(Math.abs(m.income - m.expenses))}</td></tr>)}
           </tbody>
         </table>
       ) : (
@@ -145,8 +148,8 @@ function MonthlyChart({ pack }: { pack: CaPack }) {
             ))}
           </div>
           <div className="relative flex h-44 items-end" onMouseLeave={() => setHover(null)}>
-            {pack.monthly.map((m, i) => (
-              <button key={m.month} type="button" aria-label={`${monthLong(m.month)}: in ${money(m.income)}, out ${money(m.expenses)}`}
+            {points.map((m, i) => (
+              <button key={m.key} type="button" aria-label={`${m.long}: in ${money(m.income)}, out ${money(m.expenses)}`}
                 onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
                 className={cn('flex h-full flex-1 items-end justify-center gap-0.5 rounded-md px-[2px] outline-none focus-visible:ring-2 focus-visible:ring-brand-400', hover === i && 'bg-brand-50')}>
                 {[{ v: m.income, c: 'var(--viz-in)' }, { v: m.expenses, c: 'var(--viz-out)' }].map((b, k) => (
@@ -155,8 +158,8 @@ function MonthlyChart({ pack }: { pack: CaPack }) {
               </button>
             ))}
             {h && hover !== null && (
-              <Tip x={((hover + 0.5) / 12) * 100} flip={hover > 6}>
-                <p className="mb-1 font-bold text-gray-900">{monthLong(h.month)}</p>
+              <Tip x={((hover + 0.5) / n) * 100} flip={hover > n / 2}>
+                <p className="mb-1 font-bold text-gray-900">{h.long}</p>
                 <TipRow label="Money in" value={money(h.income)} color="var(--viz-in)" />
                 <TipRow label="Money out" value={money(h.expenses)} color="var(--viz-out)" />
                 <div className="mt-1 border-t border-brand-100 pt-1"><TipRow label="Net" value={`${h.income - h.expenses < 0 ? '-' : ''}${money(h.income - h.expenses)}`} /></div>
@@ -164,7 +167,7 @@ function MonthlyChart({ pack }: { pack: CaPack }) {
             )}
           </div>
           <div aria-hidden className="mt-1 flex text-[10px] text-gray-500">
-            {pack.monthly.map((m, i) => <span key={m.month} className={cn('flex-1 text-center', hover === i && 'font-bold text-gray-900')}>{monthShort(m.month).slice(0, 3)}</span>)}
+            {points.map((m, i) => <span key={m.key} className={cn('min-w-0 flex-1 overflow-visible whitespace-nowrap text-center', hover === i && 'font-bold text-gray-900')}>{i % every === 0 || hover === i ? m.label : ''}</span>)}
           </div>
         </div>
       )}
@@ -174,13 +177,13 @@ function MonthlyChart({ pack }: { pack: CaPack }) {
 
 // ---- What each person got (stacked horizontal bars) ---------------------
 
-function PeopleChart({ pack }: { pack: CaPack }) {
+function PeopleChart({ report }: { report: Report }) {
   const { money, compact } = useCompact()
   const [hover, setHover] = useState<string | null>(null)
-  const rows = pack.earningsByMember
+  const rows = report.earningsByMember
   const max = Math.max(1, ...rows.map(r => r.share + r.reimbursed))
   return (
-    <Card title="What each person got" subtitle="From splits made this year"
+    <Card title="What each person got" subtitle="From splits made in this period"
       legend={<Legend items={[{ label: 'Share (income)', color: 'var(--viz-in)' }, { label: 'Paid back', color: 'var(--viz-back)' }]} />}>
       {rows.length === 0 ? <Empty text="No splits this year yet." /> : (
         <ul className="space-y-2.5">
@@ -216,16 +219,16 @@ function PeopleChart({ pack }: { pack: CaPack }) {
 
 // ---- Where the money went (single-series bars by category) --------------
 
-function ExpensesChart({ pack }: { pack: CaPack }) {
+function ExpensesChart({ report }: { report: Report }) {
   const { money, compact } = useCompact()
   const [hover, setHover] = useState<string | null>(null)
-  const all = pack.summary.expenses
+  const all = report.summary.expenses
   const rows = all.length > 7 ? [...all.slice(0, 6), { label: 'Everything else', amount: all.slice(6).reduce((t, e) => t + e.amount, 0) }] : all
-  const total = pack.summary.totalExpenses || 1
+  const total = report.summary.totalExpenses || 1
   const max = Math.max(1, ...rows.map(r => r.amount))
   return (
-    <Card title="Where the money went" subtitle={`Expenses by category · ${money(pack.summary.totalExpenses)} in all`}>
-      {rows.length === 0 ? <Empty text="No expenses this year yet." /> : (
+    <Card title="Where the money went" subtitle={`Expenses by category · ${money(report.summary.totalExpenses)} in all`}>
+      {rows.length === 0 ? <Empty text="No expenses in this period." /> : (
         <ul className="space-y-2.5">
           {rows.map(r => (
             <li key={r.label} className="relative" onMouseEnter={() => setHover(r.label)} onMouseLeave={() => setHover(null)}>
@@ -252,7 +255,7 @@ function ExpensesChart({ pack }: { pack: CaPack }) {
 
 // ---- The Band Fund after each split (line) ------------------------------
 
-function FundChart({ pack, fundName }: { pack: CaPack; fundName: string }) {
+function FundChart({ report, fundName }: { report: Report; fundName: string }) {
   const { money, compact } = useCompact()
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(320)
@@ -266,7 +269,7 @@ function FundChart({ pack, fundName }: { pack: CaPack; fundName: string }) {
     return () => ro.disconnect()
   }, [asTable])
 
-  const pts = pack.fundTotals
+  const pts = report.fundTotals
   const height = 160, padL = 44, padR = 10, padT = 10, padB = 22
   const values = pts.map(p => p.total)
   const max = Math.max(0, ...values), min = Math.min(0, ...values)
@@ -333,16 +336,17 @@ function FundChart({ pack, fundName }: { pack: CaPack; fundName: string }) {
 
 // ---- Who holds the fund (bars from zero, either way) ---------------------
 
-function HoldersChart({ pack, fundName }: { pack: CaPack; fundName: string }) {
+function HoldersChart({ report, fundName }: { report: Report; fundName: string }) {
   const { money, compact } = useCompact()
   const [hover, setHover] = useState<string | null>(null)
-  const rows = pack.balances
+  const rows = report.balances
   const maxPos = Math.max(0, ...rows.map(r => r.closing))
   const maxNeg = Math.max(0, ...rows.map(r => -r.closing))
   const scale = maxPos + maxNeg || 1
   const zero = (maxNeg / scale) * 100
   return (
-    <Card title={`Who holds the ${fundName}`} subtitle={`On 31 March ${pack.to.slice(0, 4)}, or today if the year isn't over`}>
+    <Card title={`Who holds the ${fundName}`} subtitle="At the end of the period, or today if it isn't over">
+
       {rows.length === 0 ? <Empty text={`No one holds any ${fundName} yet.`} /> : (
         <ul className="space-y-2.5">
           {rows.map(r => (
@@ -364,8 +368,8 @@ function HoldersChart({ pack, fundName }: { pack: CaPack; fundName: string }) {
               {hover === r.holder && (
                 <Tip x={40}>
                   <p className="mb-1 font-bold text-gray-900">{r.holder}</p>
-                  <TipRow label="1 April" value={`${r.opening < 0 ? '-' : ''}${money(r.opening)}`} />
-                  <TipRow label="31 March" value={`${r.closing < 0 ? '-' : ''}${money(r.closing)}`} color="var(--viz-fund)" />
+                  <TipRow label="At the start" value={`${r.opening < 0 ? '-' : ''}${money(Math.abs(r.opening))}`} />
+                  <TipRow label="At the end" value={`${r.closing < 0 ? '-' : ''}${money(Math.abs(r.closing))}`} color="var(--viz-fund)" />
                   <TipRow label="Change" value={`${r.change < 0 ? '-' : '+'}${money(r.change)}`} />
                 </Tip>
               )}
@@ -379,18 +383,18 @@ function HoldersChart({ pack, fundName }: { pack: CaPack; fundName: string }) {
 
 // ---- TDS paperwork (status tiles) ----------------------------------------
 
-function TdsTiles({ pack }: { pack: CaPack }) {
+function TdsTiles({ report }: { report: Report }) {
   const { money } = useCompact()
-  const tdsShows = pack.shows.filter(s => s.certificateReceived !== '')
+  const tdsShows = report.shows.filter(s => s.certificateReceived !== '')
   const certs = tdsShows.filter(s => s.certificateReceived === 'Yes').length
   const filed = tdsShows.filter(s => s.tdsFiled === 'Yes').length
   const tiles = [
-    { label: 'TDS certificates collected', done: certs, todo: pack.open.tdsCertificates },
-    { label: 'TDS filed', done: filed, todo: pack.open.tdsNotFiled },
+    { label: 'TDS certificates collected', done: certs, todo: report.open.tdsCertificates },
+    { label: 'TDS filed', done: filed, todo: report.open.tdsNotFiled },
   ]
   return (
-    <Card title="TDS paperwork" subtitle={`${money(pack.summary.tds)} deducted on ${tdsShows.length} show${tdsShows.length !== 1 ? 's' : ''}`}>
-      {tdsShows.length === 0 ? <Empty text="No shows with TDS this year." /> : (
+    <Card title="TDS paperwork" subtitle={`${money(report.summary.tds)} deducted on ${tdsShows.length} show${tdsShows.length !== 1 ? 's' : ''}`}>
+      {tdsShows.length === 0 ? <Empty text="No shows with TDS in this period." /> : (
         <div className="grid gap-3 sm:grid-cols-2">
           {tiles.map(t => {
             const ok = t.todo.length === 0
