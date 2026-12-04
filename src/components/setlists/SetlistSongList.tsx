@@ -16,9 +16,9 @@ import {
   verticalListSortingStrategy,
   arrayMove,
 } from '@dnd-kit/sortable'
-import { Tag } from 'lucide-react'
+import { Star, Tag } from 'lucide-react'
 import { SortableSongRow } from './SortableSongRow'
-import { reorderSetlistSongs, removeSongFromSetlist } from '@/actions/setlists'
+import { reorderSetlistSongs, removeSongFromSetlist, setSetlistSongFavourite } from '@/actions/setlists'
 import { useToast } from '@/components/ui/Toaster'
 import type { SetlistSongWithSong } from '@/types'
 
@@ -88,6 +88,19 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
     }
   }
 
+  const handleToggleFavourite = async (songId: string) => {
+    const next = !items.find(i => i.song_id === songId)?.is_favourite
+    setItems(prev => prev.map(i => (i.song_id === songId ? { ...i, is_favourite: next } : i)))
+    try {
+      await setSetlistSongFavourite(setlistId, songId, next)
+    } catch {
+      setItems(prev => prev.map(i => (i.song_id === songId ? { ...i, is_favourite: !next } : i)))
+      toast("Couldn't save the favourite. Try again.", 'error')
+    }
+  }
+
+  const favouriteCount = items.filter(i => i.is_favourite).length
+
   if (!items.length) {
     return (
       <div className="rounded-2xl border-2 border-dashed border-brand-200 py-12 text-center text-sm text-gray-500">
@@ -115,6 +128,12 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
   return (
     <DndContext id="setlist-song-list" sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+        {favouriteCount > 0 && (
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+            {favouriteCount} band {favouriteCount === 1 ? 'favourite' : 'favourites'} in this set
+          </p>
+        )}
         <div className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm">
           {renderItems.map((entry, i) => {
             if (entry.type === 'header') {
@@ -138,6 +157,8 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
                 index={entry.index}
                 setlistId={setlistId}
                 onRemove={() => handleRemove(entry.item.song_id)}
+                favourite={!!entry.item.is_favourite}
+                onToggleFavourite={() => handleToggleFavourite(entry.item.song_id)}
                 readOnly={readOnly}
               />
             )

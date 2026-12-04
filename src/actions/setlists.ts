@@ -257,6 +257,21 @@ export async function quickCreateSongAndAdd(
   return { song: newSong }
 }
 
+/** Star or unstar a song in one setlist, for the whole band. */
+export async function setSetlistSongFavourite(setlistId: string, songId: string, isFavourite: boolean) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('setlist_songs')
+    .update({ is_favourite: isFavourite })
+    .eq('setlist_id', setlistId)
+    .eq('song_id', songId)
+    .select('id')
+  if (error) throw new Error(error.message)
+  // No row back: not allowed to edit this setlist (or the song was removed meanwhile).
+  if (!data?.length) throw new Error('Not saved')
+  revalidatePath(`/setlists/${setlistId}`)
+}
+
 export async function reorderSetlistSongs(
   setlistId: string,
   orderedItems: { songId: string; section: string | null }[]

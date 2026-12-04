@@ -2,7 +2,7 @@
 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Trash2 } from 'lucide-react'
+import { GripVertical, Star, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { StatusPill } from '@/components/ui/StatusPill'
 import { cn } from '@/lib/utils'
@@ -14,11 +14,14 @@ interface SortableSongRowProps {
   index: number
   setlistId: string
   onRemove: () => void
-  /** View only: no dragging or removing. */
+  /** Band favourite in this setlist. */
+  favourite?: boolean
+  onToggleFavourite?: () => void
+  /** View only: no dragging, removing or starring. */
   readOnly?: boolean
 }
 
-export function SortableSongRow({ id, song, index, setlistId, onRemove, readOnly = false }: SortableSongRowProps) {
+export function SortableSongRow({ id, song, index, setlistId, onRemove, favourite = false, onToggleFavourite, readOnly = false }: SortableSongRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: readOnly })
 
   const style = {
@@ -60,6 +63,21 @@ export function SortableSongRow({ id, song, index, setlistId, onRemove, readOnly
         {song.song_key && <StatusPill tone="green" className="shrink-0 rounded-md px-2 text-xs">{song.song_key}</StatusPill>}
         {song.bpm && <span className="hidden w-16 shrink-0 text-right text-sm text-gray-500 sm:block">{song.bpm} BPM</span>}
       </Link>
+
+      {/* Band favourite: a button for editors, just the star for everyone else */}
+      {readOnly ? (
+        favourite && <Star className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Band favourite" />
+      ) : (
+        <button
+          onClick={onToggleFavourite}
+          className={cn('shrink-0', favourite ? 'text-amber-400 hover:text-amber-500' : 'text-gray-300 hover:text-amber-400')}
+          aria-label={favourite ? 'Remove from band favourites' : 'Mark as band favourite'}
+          aria-pressed={favourite}
+          title={favourite ? 'Band favourite' : 'Mark as band favourite'}
+        >
+          <Star className={cn('h-4 w-4', favourite && 'fill-amber-400')} />
+        </button>
+      )}
 
       {/* Actions */}
       {!readOnly && (
