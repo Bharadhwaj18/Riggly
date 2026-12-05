@@ -257,12 +257,12 @@ export async function quickCreateSongAndAdd(
   return { song: newSong }
 }
 
-/** Star or unstar a song in one setlist, for the whole band. */
-export async function setSetlistSongFavourite(setlistId: string, songId: string, isFavourite: boolean) {
+/** Flag or clear "needs work" on a song in one setlist, for the whole band. */
+export async function setSetlistSongNeedsWork(setlistId: string, songId: string, needsWork: boolean) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('setlist_songs')
-    .update({ is_favourite: isFavourite })
+    .update({ needs_work: needsWork })
     .eq('setlist_id', setlistId)
     .eq('song_id', songId)
     .select('id')

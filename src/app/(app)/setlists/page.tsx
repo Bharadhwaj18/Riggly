@@ -4,6 +4,7 @@ import { Plus, ListMusic } from 'lucide-react'
 import { getCachedSetlists, getCachedSetlistPreviewRows, getCachedPersonalSetlists } from '@/lib/data'
 import { getWorkspaceContext } from '@/lib/workspace'
 import { ScopeToggle } from '@/components/layout/ScopeToggle'
+import { LiveRefresh } from '@/components/realtime/LiveRefresh'
 import { PersonalShows } from '@/components/shows/PersonalShows'
 import { todayISO } from '@/lib/shows'
 import { formatDay } from '@/lib/access'
@@ -60,6 +61,7 @@ export default async function SetlistsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
+      {wsCtx && <LiveRefresh workspaceId={wsCtx.current.workspace.id} tables={['setlists', 'setlist_songs', 'songs']} />}
       <PageHeader
         title="Setlists"
         subtitle={sharedOnly

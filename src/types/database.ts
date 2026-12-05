@@ -384,7 +384,7 @@ export type Database = {
           song_id: string
           position: number
           section: string | null
-          is_favourite: boolean
+          needs_work: boolean
           created_at: string
           workspace_id: string
         }
@@ -396,7 +396,7 @@ export type Database = {
           song_id: string
           position?: number
           section?: string | null
-          is_favourite?: boolean
+          needs_work?: boolean
           created_at?: string
         }
         Update: {
@@ -405,7 +405,7 @@ export type Database = {
           song_id?: string
           position?: number
           section?: string | null
-          is_favourite?: boolean
+          needs_work?: boolean
           created_at?: string
         }
         Relationships: [

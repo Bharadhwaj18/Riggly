@@ -2,7 +2,7 @@
 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Star, Trash2 } from 'lucide-react'
+import { Flag, GripVertical, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { StatusPill } from '@/components/ui/StatusPill'
 import { cn } from '@/lib/utils'
@@ -14,14 +14,14 @@ interface SortableSongRowProps {
   index: number
   setlistId: string
   onRemove: () => void
-  /** Band favourite in this setlist. */
-  favourite?: boolean
-  onToggleFavourite?: () => void
-  /** View only: no dragging, removing or starring. */
+  /** Flagged as needing work in this setlist (not the song everywhere). */
+  needsWork?: boolean
+  onToggleNeedsWork?: () => void
+  /** View only: no dragging, removing or flagging. */
   readOnly?: boolean
 }
 
-export function SortableSongRow({ id, song, index, setlistId, onRemove, favourite = false, onToggleFavourite, readOnly = false }: SortableSongRowProps) {
+export function SortableSongRow({ id, song, index, setlistId, onRemove, needsWork = false, onToggleNeedsWork, readOnly = false }: SortableSongRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: readOnly })
 
   const style = {
@@ -64,18 +64,18 @@ export function SortableSongRow({ id, song, index, setlistId, onRemove, favourit
         {song.bpm && <span className="hidden w-16 shrink-0 text-right text-sm text-gray-500 sm:block">{song.bpm} BPM</span>}
       </Link>
 
-      {/* Band favourite: a button for editors, just the star for everyone else */}
+      {/* Needs work in this setlist: a toggle for editors, just the flag for everyone else */}
       {readOnly ? (
-        favourite && <Star className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Band favourite" />
+        needsWork && <Flag className="h-4 w-4 shrink-0 fill-rose-500 text-rose-500" aria-label="Needs work" />
       ) : (
         <button
-          onClick={onToggleFavourite}
-          className={cn('shrink-0', favourite ? 'text-amber-400 hover:text-amber-500' : 'text-gray-300 hover:text-amber-400')}
-          aria-label={favourite ? 'Remove from band favourites' : 'Mark as band favourite'}
-          aria-pressed={favourite}
-          title={favourite ? 'Band favourite' : 'Mark as band favourite'}
+          onClick={onToggleNeedsWork}
+          className={cn('shrink-0', needsWork ? 'text-rose-500 hover:text-rose-600' : 'text-gray-300 hover:text-rose-500')}
+          aria-label={needsWork ? 'Clear needs work' : 'Mark as needs work'}
+          aria-pressed={needsWork}
+          title={needsWork ? 'Needs work (tap to clear)' : 'Mark as needs work'}
         >
-          <Star className={cn('h-4 w-4', favourite && 'fill-amber-400')} />
+          <Flag className={cn('h-4 w-4', needsWork && 'fill-rose-500')} />
         </button>
       )}
 

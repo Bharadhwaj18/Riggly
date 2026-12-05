@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
 import { getCachedSong, getCachedSetlist, getCachedAllProfiles, getCachedSetlistSongs, getCachedUser, getCachedRecordings, getCachedSongs, getCachedSongReferences, getCachedWorkspaceGroups, getCachedSongGroupNotes } from '@/lib/data'
 import { SongViews, type NoteView } from '@/components/groups/SongViews'
 import { getWorkspaceContext } from '@/lib/workspace'
+import { LiveRefresh } from '@/components/realtime/LiveRefresh'
 import { canEditItem } from '@/lib/access'
 import { canPlayInApp, toPlayable, type PlayableReference } from '@/lib/song-references'
 import { RehearseSongButton } from '@/components/references/Rehearse'
@@ -90,6 +91,7 @@ export default async function SongPage({ params, searchParams }: Props) {
   return (
     <div>
       <ActiveSetlistSync setlistId={setlistId} />
+      {ctx && <LiveRefresh workspaceId={ctx.current.workspace.id} tables={['songs', 'setlist_songs', 'song_references']} />}
 
       {canonicalFrom ? (
         <div className="mb-5 flex items-center justify-between gap-3 rounded-xl bg-emerald-100 px-4 py-2.5 text-sm font-semibold text-emerald-800">

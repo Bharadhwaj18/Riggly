@@ -12,6 +12,7 @@ import { AddSongToSetlistModal } from '@/components/setlists/AddSongToSetlistMod
 import { BulkImportModal } from '@/components/setlists/BulkImportModal'
 import { DeleteSetlistButton } from '@/components/setlists/DeleteSetlistButton'
 import { ActiveSetlistSync } from '@/components/setlists/ActiveSetlistSync'
+import { LiveRefresh } from '@/components/realtime/LiveRefresh'
 import { SetlistPdfExport } from '@/components/pdf/SetlistPdfExport'
 import { SaveOfflineButton } from '@/components/setlists/SaveOfflineButton'
 import { RehearseCard } from '@/components/references/Rehearse'
@@ -87,6 +88,7 @@ export default async function SetlistPage({ params }: Props) {
   return (
     <div>
       <ActiveSetlistSync setlistId={id} />
+      {ctx && <LiveRefresh workspaceId={ctx.current.workspace.id} tables={['setlists', 'setlist_songs', 'songs', 'song_references']} />}
 
       <Link href="/setlists" className="mb-5 inline-flex items-center gap-1 text-sm font-semibold text-gray-500 hover:text-gray-700">
         <ChevronLeft className="h-4 w-4" /> Setlists

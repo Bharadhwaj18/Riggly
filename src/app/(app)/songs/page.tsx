@@ -5,6 +5,8 @@ import { getDuplicateGroups } from '@/lib/duplicates'
 import { getCachedSongs, getCachedSetlistSongCounts, getCachedReferenceRows } from '@/lib/data'
 import { coverLinksBySong, firstReferenceBySong, type PlayableSong } from '@/lib/song-references'
 import { SongSearchList } from '@/components/songs/SongSearchList'
+import { LiveRefresh } from '@/components/realtime/LiveRefresh'
+import { getWorkspaceContext } from '@/lib/workspace'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -12,7 +14,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 export default async function SongsPage() {
   const denied = await sectionGuard('songs')
   if (denied) return denied
-  const [songs, usage, referenceRows] = await Promise.all([getCachedSongs(), getCachedSetlistSongCounts(), getCachedReferenceRows()])
+  const [songs, usage, referenceRows, ctx] = await Promise.all([getCachedSongs(), getCachedSetlistSongCounts(), getCachedReferenceRows(), getWorkspaceContext()])
   const duplicates = (await getDuplicateGroups(songs)).length
 
   const setlistCounts: Record<string, number> = {}
@@ -33,6 +35,7 @@ export default async function SongsPage() {
 
   return (
     <div>
+      {ctx && <LiveRefresh workspaceId={ctx.current.workspace.id} tables={['songs', 'setlist_songs', 'song_references']} />}
       <PageHeader
         title="Songs"
         subtitle={subtitle}
