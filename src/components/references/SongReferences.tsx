@@ -26,10 +26,11 @@ export function SongReferences({ songId, references, canEdit, songTitle, songArt
   const [editing, setEditing] = useState<PlayableReference | null>(null)
   // The YouTube finder: open from the start for a song with no references yet, so its versions are listed already.
   const [finding, setFinding] = useState(canEdit && references.length === 0)
-  // Otherwise collapsed so the chart comes first. Once opened, the players stay mounted (just hidden)
-  // so something playing keeps playing when the list is folded away again.
-  const [open, setOpen] = useState(finding)
-  const [everOpened, setEverOpened] = useState(finding)
+  // A song with references opens on them, so the video is right there to play. Once opened, the players
+  // stay mounted (just hidden) so something playing keeps playing when the list is folded away again.
+  const startOpen = finding || references.length > 0
+  const [open, setOpen] = useState(startOpen)
+  const [everOpened, setEverOpened] = useState(startOpen)
   const toggle = () => { setOpen(o => !o); setEverOpened(true) }
   const addMore = () => {
     // Tapping Add while the finder is showing closes it again.
