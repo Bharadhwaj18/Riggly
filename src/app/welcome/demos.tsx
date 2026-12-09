@@ -19,8 +19,12 @@ const tile = 'rounded-xl bg-[#fff]/[.04] shadow-[0_0_0_1px_rgba(255,255,255,.05)
 /** The pedal's display: a dark inset screen. */
 function Screen({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('lp-screen relative rounded-[18px] bg-[#0c0c0c] p-4 text-[#f2f2f2] tabular-nums shadow-[inset_0_2px_10px_rgba(0,0,0,.8),0_1px_0_rgba(255,255,255,.35)]', className)}>
-      {children}
+    // A black bezel round the display, and a faint reflection across the glass.
+    <div className="rounded-[22px] bg-[#050505] p-[5px] shadow-[0_1px_0_rgba(255,255,255,.4),0_-1px_0_rgba(0,0,0,.25),inset_0_1px_2px_rgba(0,0,0,.8)]">
+      <div className={cn('lp-screen relative overflow-hidden rounded-[17px] bg-[#0c0c0c] p-3 sm:p-4 text-[#f2f2f2] tabular-nums shadow-[inset_0_2px_10px_rgba(0,0,0,.8)]', className)}>
+        {children}
+        <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,.06)_0%,rgba(255,255,255,.015)_35%,transparent_36%)]" aria-hidden />
+      </div>
     </div>
   )
 }
