@@ -3,7 +3,7 @@ import { sectionGuard } from '@/lib/section-guard'
 import { LinkedNotes } from '@/components/notes/LinkedNotes'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getCachedSong, getCachedSetlist, getCachedAllProfiles, getCachedSetlistSongs, getCachedUser, getCachedRecordings, getCachedSongs, getCachedSongReferences, getCachedWorkspaceGroups, getCachedSongGroupNotes } from '@/lib/data'
 import { SongViews, type NoteView } from '@/components/groups/SongViews'
 import { getWorkspaceContext } from '@/lib/workspace'
@@ -16,11 +16,11 @@ import { Cover } from '@/components/references/Cover'
 import { ServiceMark } from '@/components/references/ServiceMark'
 import { SOURCE_NAMES } from '@/lib/song-references'
 import { ChordViewer } from '@/components/songs/ChordViewer'
-import { SongEditProvider, LockToggle } from '@/components/songs/SongEditContext'
+import { SongEditProvider, EditToggle, EditingBar, StageButton } from '@/components/songs/SongEditContext'
+import { SongMoreMenu } from '@/components/songs/SongMoreMenu'
 import { SongDetails, SongNotesCard } from '@/components/songs/SongDetails'
 import { ActiveSetlistSync } from '@/components/setlists/ActiveSetlistSync'
 import { RecordingsList } from '@/components/recordings/RecordingsList'
-import { Button } from '@/components/ui/Button'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { SongPdfExport } from '@/components/pdf/SongPdfExport'
 import { ACTIVE_SETLIST_COOKIE } from '@/lib/setlist-context'
@@ -86,8 +86,6 @@ export default async function SongPage({ params, searchParams }: Props) {
   const nextSong = position >= 0 && position < setlistSongs.length - 1 ? setlistSongs[position + 1] : null
   const songHref = (songId: string) => `/songs/${songId}?from=${encodeURIComponent(canonicalFrom ?? '')}`
 
-  const editHref = canonicalFrom ? `/songs/${id}/edit?from=${encodeURIComponent(canonicalFrom)}` : `/songs/${id}/edit`
-
   return (
     <div>
       <ActiveSetlistSync setlistId={setlistId} />
@@ -115,6 +113,7 @@ export default async function SongPage({ params, searchParams }: Props) {
       <SongEditProvider
         songId={id}
         canEdit={canEditSongs}
+        autoStage={stage === '1'}
         initial={{
           title: song.title,
           artist: song.artist ?? '',
@@ -138,8 +137,6 @@ export default async function SongPage({ params, searchParams }: Props) {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-          {/* On a phone the lock sits on the chart bar just below, so it isn't shown twice. */}
-          <LockToggle showStatus={false} className="hidden sm:flex" />
           {rehearseRef && (
             <RehearseSongButton song={{
               songId: id, title: song.title, artist: song.artist ?? null, songKey: song.song_key ?? null,
@@ -148,12 +145,15 @@ export default async function SongPage({ params, searchParams }: Props) {
               bpm: song.bpm ?? null, timeSignature: song.time_signature ?? null, canEdit: canEditSongs,
             }} />
           )}
-          <SongPdfExport song={song} />
-          <Button variant="secondary" size="sm" asChild>
-            <Link href={editHref}><Pencil className="h-4 w-4" /> Edit details</Link>
-          </Button>
+          {song.chord_chart?.trim() && <StageButton />}
+          <EditToggle showStatus={false} />
+          <SongMoreMenu>
+            <SongPdfExport song={song} />
+          </SongMoreMenu>
         </div>
       </div>
+
+      <EditingBar />
 
       {/* Phone: references, then the chord chart, then the rest. Desktop: chart on the left, references heading the right column. */}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">

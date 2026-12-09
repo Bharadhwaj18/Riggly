@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef, useTransition, useCallback } from 'react'
-import { ChevronUp, ChevronDown, Save, MonitorPlay } from 'lucide-react'
+import { ChevronUp, ChevronDown, Save, MonitorPlay, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { parseSong } from '@/lib/chords/parser'
 import { formatSongAsChordPro } from '@/lib/chords/formatter'
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toaster'
 import { StageMode, type SetlistNavSong } from './StageMode'
 import { ChordBlocksEditor } from './ChordBlocksEditor'
-import { useSongEdit, LockToggle, AUTOSAVE_DELAY_MS, type SaveState } from './SongEditContext'
+import { useSongEdit, AUTOSAVE_DELAY_MS, type SaveState } from './SongEditContext'
 
 const TEXT_SIZE_MIN = 11
 const TEXT_SIZE_MAX = 26
@@ -47,7 +47,10 @@ export function ChordViewer({
   const canEdit = !!edit?.canEdit
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [semitones, setSemitones] = useState(0)
-  const [stageOpen, setStageOpen] = useState(!!autoStage)
+  // Stage mode is the page's (opened from the header); without the page's context, this viewer keeps its own.
+  const [ownStageOpen, setOwnStageOpen] = useState(!!autoStage)
+  const stageOpen = edit ? edit.stageOpen : ownStageOpen
+  const setStageOpen = edit ? edit.setStageOpen : setOwnStageOpen
   const [textSize, setTextSize] = useState(TEXT_SIZE_DEFAULT)
   const [isSavingKey, startSaveKey] = useTransition()
   const internalRef = useRef<HTMLDivElement>(null)
@@ -75,11 +78,8 @@ export function ChordViewer({
     ensureChordSheetCss()
     // Offline, a saved copy of this song can be served for a "&stage=1" address it wasn't saved
     // under, so Stage mode is also opened from the address itself.
-    if (new URLSearchParams(window.location.search).get('stage') === '1') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setStageOpen(true)
-    }
-  }, [])
+    if (new URLSearchParams(window.location.search).get('stage') === '1') setStageOpen(true)
+  }, [setStageOpen])
 
   const flush = useCallback(async (): Promise<void> => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
@@ -201,18 +201,18 @@ export function ChordViewer({
   return (
     <>
       <div className="space-y-4">
-        {/* Lock and Stage mode, then transpose and text size (below them on a phone, alongside on wider screens). */}
+        {/* Viewing: transpose and text size. (Edit and Stage mode sit in the page header; editing has its own bar.) */}
+        {locked && hasChart && (
         <div className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-gray-50 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:px-4">
-          <div className="flex items-center gap-2">
-            {songId && <LockToggle showStatus={!locked} />}
-            {locked && hasChart && (
-              <Button size="sm" className="ml-auto sm:ml-0" onClick={() => setStageOpen(true)}>
+          {!edit && (
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={() => setStageOpen(true)}>
                 <MonitorPlay className="h-4 w-4" /> Stage mode
               </Button>
-            )}
-          </div>
+            </div>
+          )}
 
-          {locked && (
+          {(
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:flex-1 sm:gap-x-3">
               <span className="hidden text-xs font-extrabold uppercase tracking-[0.1em] text-gray-500 sm:inline">Transpose</span>
               <div className="flex items-center gap-1">
@@ -255,6 +255,7 @@ export function ChordViewer({
             </div>
           )}
         </div>
+        )}
 
         {!locked ? (
           <ChordBlocksEditor
@@ -290,14 +291,12 @@ export function ChordViewer({
           </div>
         ) : (
           <div className="rounded-2xl border-2 border-dashed border-brand-200 p-10 text-center text-sm text-gray-500">
-            No chord chart added yet.
+            <p className="font-semibold text-gray-700">No chords yet</p>
+            <p className="mt-1">Write the chords and words right here, section by section.</p>
             {canEdit && songId && (
-              <>
-                {' '}
-                <button type="button" onClick={edit?.unlock} className="font-semibold text-brand-600 underline underline-offset-2 hover:text-brand-700">
-                  Unlock to start writing
-                </button>
-              </>
+              <Button size="sm" className="mt-4" onClick={edit?.unlock}>
+                <Plus className="h-4 w-4" /> Add chords
+              </Button>
             )}
           </div>
         )}

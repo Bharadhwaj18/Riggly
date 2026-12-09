@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, Check, Loader2, Lock, LockOpen, WifiOff } from 'lucide-react'
+import { AlertCircle, Check, Loader2, MonitorPlay, Pencil, WifiOff } from 'lucide-react'
 import { saveSongDetails } from '@/actions/songs'
 import { Button } from '@/components/ui/Button'
 import { ReasonButton } from '@/components/ui/ReasonButton'
@@ -32,6 +32,9 @@ interface SongEdit {
   reportSave: (part: string, state: SaveState) => void
   /** …and hand over a function that saves anything waiting, called when the song is locked. */
   registerFlush: (part: string, flush: () => Promise<void>) => () => void
+  /** Stage mode: opened from the page header, shown by the chord chart. */
+  stageOpen: boolean
+  setStageOpen: (open: boolean) => void
 }
 
 const SongEditContext = createContext<SongEdit | null>(null)
@@ -47,14 +50,17 @@ interface Props {
   canEdit: boolean
   initial: SongDetailsData
   children: ReactNode
+  /** Open straight into Stage mode (e.g. from a setlist's "Stage mode" button). */
+  autoStage?: boolean
 }
 
 /**
- * The song page's lock. Locked, everything reads as normal; unlocked, the details, band notes and
- * chord chart are all typed into in place and saved automatically.
+ * The song page's edit mode. Normally everything reads as usual; after Edit, the details, band notes and
+ * chord chart are all typed into in place and saved automatically, until Done. (`locked` = not editing.)
  */
-export function SongEditProvider({ songId, canEdit, initial, children }: Props) {
+export function SongEditProvider({ songId, canEdit, initial, children, autoStage = false }: Props) {
   const [locked, setLocked] = useState(true)
+  const [stageOpen, setStageOpen] = useState(autoStage)
   const [details, setDetails] = useState(initial)
   const [detailsState, setDetailsState] = useState<SaveState>('idle')
   const [detailsError, setDetailsError] = useState<string | null>(null)
@@ -164,14 +170,14 @@ export function SongEditProvider({ songId, canEdit, initial, children }: Props) 
   const saveState = [detailsState, ...Object.values(partStates)].reduce<SaveState>((a, b) => (RANK[b] > RANK[a] ? b : a), 'idle')
 
   const value = useMemo<SongEdit>(() => ({
-    canEdit, locked, unlock, lock, details, setDetail, detailsError, saveState, retry, reportSave, registerFlush,
-  }), [canEdit, locked, unlock, lock, details, setDetail, detailsError, saveState, retry, reportSave, registerFlush])
+    canEdit, locked, unlock, lock, details, setDetail, detailsError, saveState, retry, reportSave, registerFlush, stageOpen, setStageOpen,
+  }), [canEdit, locked, unlock, lock, details, setDetail, detailsError, saveState, retry, reportSave, registerFlush, stageOpen])
 
   return <SongEditContext.Provider value={value}>{children}</SongEditContext.Provider>
 }
 
-/** The lock button, with how saving is going while the song is unlocked. */
-export function LockToggle({ showStatus = true, className }: { showStatus?: boolean; className?: string }) {
+/** Edit (to type into the song in place) and, while editing, Done, with how saving is going. */
+export function EditToggle({ showStatus = true, className }: { showStatus?: boolean; className?: string }) {
   const edit = useSongEdit()
   const online = useOnline()
   if (!edit?.canEdit) return null
@@ -180,7 +186,7 @@ export function LockToggle({ showStatus = true, className }: { showStatus?: bool
   if (!online && locked) {
     return (
       <div className={cn('flex items-center gap-3', className)}>
-        <ReasonButton size="sm" variant="secondary" blocked="You’re offline. Editing needs the internet, so unlock this song once you’re back online.">
+        <ReasonButton size="sm" variant="secondary" blocked="You’re offline. Editing needs the internet, so you can edit this song once you’re back online.">
           <WifiOff className="h-4 w-4" /> Offline
         </ReasonButton>
       </div>
@@ -193,13 +199,50 @@ export function LockToggle({ showStatus = true, className }: { showStatus?: bool
         variant={locked ? 'secondary' : 'primary'}
         onClick={locked ? unlock : () => { void lock() }}
         aria-pressed={!locked}
-        title={locked ? 'Unlock to edit this song' : 'Lock to stop editing'}
+        title={locked ? 'Edit this song right here' : 'Finish editing'}
       >
-        {locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
-        {locked ? 'Locked' : 'Editing'}
+        {locked ? <Pencil className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+        {locked ? 'Edit' : 'Done'}
       </Button>
       {showStatus && !locked && <SaveIndicator />}
     </div>
+  )
+}
+
+/** Kept for older call sites (Rehearse's player). */
+export const LockToggle = EditToggle
+
+/** While editing: a dark bar that stays at the top of the screen with how saving is going and Done. */
+export function EditingBar() {
+  const edit = useSongEdit()
+  if (!edit || edit.locked) return null
+  return (
+    <div className="sticky top-2 z-30 mb-4 flex items-center justify-between gap-3 rounded-xl bg-hero px-4 py-2.5 text-hero-fg shadow-lg">
+      <div className="flex min-w-0 items-center gap-2 text-sm font-bold">
+        <Pencil className="h-4 w-4 shrink-0" />
+        <span className="shrink-0">Editing</span>
+        <span className="text-hero-muted">·</span>
+        <span className="min-w-0 truncate [&_*]:!text-hero-muted"><SaveIndicator /></span>
+      </div>
+      <button
+        type="button"
+        onClick={() => { void edit.lock() }}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-brand-700 hover:bg-brand-50"
+      >
+        <Check className="h-4 w-4" /> Done
+      </button>
+    </div>
+  )
+}
+
+/** Opens Stage mode for this song. Hidden while editing (Done first). */
+export function StageButton({ className }: { className?: string }) {
+  const edit = useSongEdit()
+  if (!edit || !edit.locked) return null
+  return (
+    <Button size="sm" variant="secondary" className={className} onClick={() => edit.setStageOpen(true)}>
+      <MonitorPlay className="h-4 w-4" /> Stage mode
+    </Button>
   )
 }
 
@@ -224,5 +267,5 @@ function SaveIndicator() {
   if (saveState === 'saved') {
     return <span className={cn(base, 'text-emerald-700')}><Check className="h-3.5 w-3.5" /> Saved</span>
   }
-  return <span className={cn(base, 'text-gray-500')}>Edit anything on the page — changes save automatically.</span>
+  return <span className={cn(base, 'text-gray-500')}>Changes save as you type</span>
 }

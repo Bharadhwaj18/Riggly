@@ -50,6 +50,9 @@ export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: P
     onChange(blocks.filter((_, i) => i !== index))
   }
   const add = () => onChange([...blocks, { id: newBlockId(), heading: '', text: '' }])
+  /** A new empty section right after this one. */
+  const insertAfter = (index: number) =>
+    onChange([...blocks.slice(0, index + 1), { id: newBlockId(), heading: '', text: '' }, ...blocks.slice(index + 1)])
   /** A pasted chord sheet with section names: this section's new text, and a card for each section after it. */
   const pasteSections = (index: number, paste: { text: string; heading?: string; sections: PastedSection[] }) => {
     const current = { ...blocks[index], text: paste.text, ...(paste.heading !== undefined ? { heading: paste.heading } : {}) }
@@ -84,8 +87,20 @@ export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: P
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={blocks.map(b => b.id)} strategy={verticalListSortingStrategy}>
           {blocks.map((block, i) => (
+            <div key={block.id}>
+            {i > 0 && (
+              <button
+                type="button"
+                onClick={() => insertAfter(i - 1)}
+                className="group -my-1 flex w-full items-center gap-2 py-1 text-xs font-bold text-brand-400/0 hover:text-brand-600 focus-visible:text-brand-600 [@media(hover:none)]:text-brand-400"
+                aria-label="Add a section here"
+              >
+                <span className="h-px flex-1 bg-current opacity-40" />
+                <span className="inline-flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> Section here</span>
+                <span className="h-px flex-1 bg-current opacity-40" />
+              </button>
+            )}
             <BlockCard
-              key={block.id}
               block={block}
               index={i}
               count={blocks.length}
@@ -99,6 +114,7 @@ export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: P
               copyFrom={copySources(block)}
               onPasteSections={paste => pasteSections(i, paste)}
             />
+            </div>
           ))}
         </SortableContext>
       </DndContext>
@@ -106,7 +122,7 @@ export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: P
       <button
         type="button"
         onClick={add}
-        className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand-200 py-2 text-sm font-bold text-gray-500 hover:border-brand-400 hover:text-gray-800"
+        className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand-300 py-2.5 text-sm font-bold text-brand-600 hover:border-brand-400 hover:bg-brand-50"
       >
         <Plus className="h-4 w-4" /> Add section
       </button>

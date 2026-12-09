@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import {
   ChevronLeft, ChevronRight, ListMusic, Minus, Pencil, Plus, RotateCcw, Save,
-  SlidersHorizontal, StickyNote, X, ArrowDownToLine, Moon, Sun, ZoomIn, ZoomOut,
+  SlidersHorizontal, StickyNote, X, ArrowDownToLine, Moon, Sun,
 } from 'lucide-react'
 import { useFullscreen } from '@/hooks/useFullscreen'
 import { useSwipe } from '@/lib/use-swipe'
@@ -14,7 +14,8 @@ import { formatSongAsChordPro } from '@/lib/chords/formatter'
 import { transposeSong, transposeKey } from '@/lib/chords/transposer'
 import { getStageChordSheetCss } from '@/lib/chords/theme'
 import { renderBlockHtml } from '@/lib/chords/render'
-import { chordProToDoc, blockToChordPro, colorFor, SECTION_COLORS } from '@/lib/chords/blocks'
+import { chordProToDoc, docToChordPro, blockToChordPro, colorFor, newBlockId, SECTION_COLORS, type ChartDoc } from '@/lib/chords/blocks'
+import { ChordBlocksEditor } from './ChordBlocksEditor'
 import { paginateSections, pageOf, mergeHeadingOnlySections, type MeasuredSection, type StageSlice } from '@/lib/stage-pages'
 import { ensureChordSheetCss } from './chordSheetStyles'
 import { saveTranspose } from '@/actions/songs'
@@ -61,15 +62,18 @@ const PREF_THEME = 'stage-theme'
 
 // Fixed palettes, deliberately independent of the app's light/dark theme.
 const PALETTES: Record<StageTheme, React.CSSProperties> = {
+  // The app's forest green, deepened for a dark stage: bright mint chords, a green accent.
   dark: {
-    '--stage-bg': '#0a0d0b', '--stage-surface': '#161b18', '--stage-raised': '#202723', '--stage-line': 'rgba(255,255,255,0.12)',
-    '--stage-text': '#f4f4ef', '--stage-muted': '#a1a8a3', '--stage-chord': '#fbbf24', '--stage-section': '#6ee7b7',
-    '--stage-accent': '#fbbf24', '--stage-accent-fg': '#111111',
+    '--stage-bg': '#0b1510', '--stage-surface': '#111e17', '--stage-raised': '#1a2b22', '--stage-line': 'rgba(169,205,184,0.14)',
+    '--stage-text': '#f2f6f3', '--stage-muted': '#8fb3a0', '--stage-chord': '#7fd4a6', '--stage-section': '#7fd4a6',
+    '--stage-accent': '#1f5a43', '--stage-accent-fg': '#ffffff',
+    '--stage-note-bg': '#2a2410', '--stage-note-fg': '#f3d98a',
   } as React.CSSProperties,
   light: {
-    '--stage-bg': '#ffffff', '--stage-surface': '#f2f4f1', '--stage-raised': '#e6eae6', '--stage-line': 'rgba(0,0,0,0.12)',
-    '--stage-text': '#0f1411', '--stage-muted': '#59615c', '--stage-chord': '#b45309', '--stage-section': '#047857',
+    '--stage-bg': '#f6f7f4', '--stage-surface': '#ffffff', '--stage-raised': '#e6ebe4', '--stage-line': 'rgba(20,57,43,0.14)',
+    '--stage-text': '#16241d', '--stage-muted': '#5e6b63', '--stage-chord': '#1f5a43', '--stage-section': '#1f5a43',
     '--stage-accent': '#14392b', '--stage-accent-fg': '#ffffff',
+    '--stage-note-bg': '#fbf3df', '--stage-note-fg': '#7a5a12',
   } as React.CSSProperties,
 }
 
@@ -93,7 +97,6 @@ const writePref = (key: string, value: string) => { try { localStorage.setItem(k
 
 const btn = 'flex items-center justify-center rounded-xl transition-colors active:scale-[0.97] disabled:opacity-30'
 const iconBtn = cn(btn, 'h-12 w-12 text-[var(--stage-text)] hover:bg-[var(--stage-raised)]')
-const zoomBtn = cn(btn, 'h-12 w-10 shrink-0 text-[var(--stage-text)] hover:bg-[var(--stage-raised)] sm:w-12')
 
 /**
  * One full-screen mode for playing live: the chart big and readable, the next song one tap or swipe
@@ -115,7 +118,7 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
   const [pages, setPages] = useState<StageSlice[][]>([])
   const [page, setPage] = useState(0)
   const [layoutTick, setLayoutTick] = useState(0)
-  const [draft, setDraft] = useState('')
+  const [draftDoc, setDraftDoc] = useState<ChartDoc>(() => chordProToDoc(''))
   const [saving, startSaving] = useTransition()
 
   const rootRef = useRef<HTMLDivElement>(null)
@@ -290,10 +293,14 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
   }
 
   const openEditor = () => {
-    setDraft(semitones === 0 ? song.chord_chart : formatSongAsChordPro(transposeSong(parseSong(song.chord_chart), semitones)))
+    const chart = semitones === 0 ? song.chord_chart : formatSongAsChordPro(transposeSong(parseSong(song.chord_chart), semitones))
+    const doc = chordProToDoc(chart)
+    setDraftDoc(doc.blocks.length ? doc : { ...doc, blocks: [{ id: newBlockId(), heading: '', text: '' }] })
     setSheet('edit')
   }
   const saveEdit = () => {
+    // Sections added and never filled in are left out.
+    const draft = docToChordPro({ ...draftDoc, blocks: draftDoc.blocks.filter(b => b.heading.trim() || b.text.trim()) })
     startSaving(async () => {
       const res = await saveTranspose(song.id, draft, currentKey ?? null)
       if (res.error) { toast(res.error, 'error'); return }
@@ -333,29 +340,37 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
     <div ref={rootRef} style={PALETTES[theme]}
       className="fixed inset-0 z-[200] flex flex-col bg-[var(--stage-bg)] text-[var(--stage-text)]">
 
-      {/* Top bar */}
-      <header className="flex shrink-0 items-center gap-1 border-b border-[var(--stage-line)] bg-[var(--stage-surface)] px-2 py-2 sm:px-3">
-        <button type="button" onClick={close} aria-label="Leave stage mode" title="Leave (Esc)" className={iconBtn}><X className="h-6 w-6" /></button>
+      {/* Top bar: leave, the song, the pages, and two buttons (running order, tools). */}
+      <header className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:gap-3 sm:px-5">
+        <button type="button" onClick={close} aria-label="Leave stage mode" title="Leave (Esc)" className={cn(iconBtn, 'bg-[var(--stage-raised)]')}><X className="h-6 w-6" /></button>
         <div className="min-w-0 flex-1 px-1">
-          <h1 className="truncate text-lg font-bold leading-tight sm:text-xl">{song.title}</h1>
+          <h1 className="truncate font-display text-xl font-semibold leading-tight sm:text-2xl">{song.title}</h1>
           <p className="truncate text-xs text-[var(--stage-muted)] sm:text-sm">
-            {[total > 1 && `${idx + 1} of ${total}`, setlistTitle, song.bpm && `${song.bpm} BPM`].filter(Boolean).join(' · ')}
+            {[
+              total > 1 && `Song ${idx + 1} of ${total}`,
+              currentKey && `Key of ${currentKey}${semitones !== 0 ? ` (${semitones > 0 ? '+' : ''}${semitones})` : ''}`,
+              song.bpm && `${song.bpm} BPM`,
+            ].filter(Boolean).join(' · ')}
           </p>
         </div>
-        {currentKey && (
-          <button type="button" onClick={() => setSheet('tools')} title="Change key"
-            className="shrink-0 rounded-lg bg-[var(--stage-raised)] px-3 py-1.5 text-base font-extrabold text-[var(--stage-chord)]">
-            {currentKey}{semitones !== 0 && <span className="ml-1 text-xs text-[var(--stage-muted)]">{semitones > 0 ? `+${semitones}` : semitones}</span>}
-          </button>
+        {pageCount > 1 && (
+          <div className="hidden items-center gap-1 sm:flex" aria-label={`Page ${page + 1} of ${pageCount}`}>
+            {Array.from({ length: Math.min(pageCount, 8) }, (_, i) => (
+              <span key={i} className={cn('h-1 w-5 rounded-full', i === page ? 'bg-[var(--stage-chord)]' : 'bg-[var(--stage-line)]')} />
+            ))}
+          </div>
         )}
-        {song.notes && (
-          <button type="button" onClick={() => setSheet('tools')} aria-label="Band notes" title="Band notes" className={iconBtn}><StickyNote className="h-5 w-5" /></button>
-        )}
-        {total > 1 && <button type="button" onClick={() => setSheet('list')} aria-label="Running order" title="Running order" className={iconBtn}><ListMusic className="h-6 w-6" /></button>}
-        <button type="button" onClick={() => changeFont(-2)} aria-label="Zoom out" title="Zoom out: more on each page" className={zoomBtn}><ZoomOut className="h-6 w-6" /></button>
-        <button type="button" onClick={() => changeFont(2)} aria-label="Zoom in" title="Zoom in: bigger text" className={zoomBtn}><ZoomIn className="h-6 w-6" /></button>
-        <button type="button" onClick={() => setSheet('tools')} aria-label="Tools" title="Key, text size and more" className={iconBtn}><SlidersHorizontal className="h-6 w-6" /></button>
+        {total > 1 && <button type="button" onClick={() => setSheet('list')} aria-label="Running order" title="Running order" className={cn(iconBtn, 'bg-[var(--stage-raised)]')}><ListMusic className="h-6 w-6" /></button>}
+        <button type="button" onClick={() => setSheet('tools')} aria-label="Tools" title="Key, text size and more"
+          className={cn(iconBtn, 'bg-[var(--stage-accent)] text-[var(--stage-accent-fg)] hover:bg-[var(--stage-accent)] hover:opacity-90')}><SlidersHorizontal className="h-6 w-6" /></button>
       </header>
+
+      {song.notes && (
+        <div className="mx-3 mb-1 flex shrink-0 items-start gap-2 rounded-xl bg-[var(--stage-note-bg)] px-3 py-2 text-sm text-[var(--stage-note-fg)] sm:mx-5">
+          <StickyNote className="mt-0.5 h-4 w-4 shrink-0" />
+          <p className="line-clamp-2 whitespace-pre-wrap">{song.notes}</p>
+        </div>
+      )}
 
       {/* The chart: one screen-sized page of section cards at a time, no scrolling. */}
       <div ref={areaRef} {...swipe} onClick={onAreaClick} className="stage-sheet relative min-h-0 flex-1 overflow-hidden">
@@ -379,27 +394,27 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
       </div>
 
       {/* Turn the page: big buttons, and on the last page Next moves on to the next song. */}
-      <footer className="shrink-0 border-t border-[var(--stage-line)] bg-[var(--stage-surface)] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
+      <footer className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
         <div className="mx-auto flex max-w-5xl items-center gap-2">
           <button type="button" onClick={prevPage} disabled={onFirstPage && !prev} aria-label={onFirstPage && prev ? `Previous song: ${prev.title}` : 'Previous page'}
-            className={cn(btn, 'h-16 min-w-0 flex-1 gap-2 bg-[var(--stage-raised)] px-3 text-[var(--stage-text)]')}>
-            <ChevronLeft className="h-7 w-7 shrink-0" />
+            className={cn(btn, 'h-14 min-w-0 flex-1 gap-1.5 px-3 text-[var(--stage-muted)] hover:bg-[var(--stage-raised)] hover:text-[var(--stage-text)]')}>
+            <ChevronLeft className="h-6 w-6 shrink-0" />
             <span className="min-w-0 truncate text-left text-sm font-bold">
-              {onFirstPage && prev ? <><span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--stage-muted)]">Previous song</span>{prev.title}</> : 'Previous'}
+              {onFirstPage && prev ? <><span className="block text-[11px] font-semibold uppercase tracking-[0.1em]">Previous song</span>{prev.title}</> : 'Previous'}
             </span>
           </button>
 
-          <div className="w-16 shrink-0 text-center" aria-live="polite">
-            <p className="text-xl font-extrabold leading-none">{page + 1}<span className="text-[var(--stage-muted)]">/{pageCount}</span></p>
-            <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--stage-muted)]">Page</p>
-          </div>
+          <p className="w-14 shrink-0 text-center text-sm font-bold text-[var(--stage-muted)]" aria-live="polite">
+            {page + 1} / {pageCount}
+          </p>
 
+          {/* Next: the next page (and its section), or on the last page an "Up next" card for the next song. */}
           <button type="button" onClick={nextPage} disabled={onLastPage && !next} aria-label={onLastPage && next ? `Next song: ${next.title}` : 'Next page'}
-            className={cn(btn, 'h-16 min-w-0 flex-[1.4] gap-2 bg-[var(--stage-accent)] px-3 text-[var(--stage-accent-fg)]')}>
-            <span className="min-w-0 truncate text-right text-sm font-extrabold">
+            className={cn(btn, 'h-14 min-w-0 flex-[1.4] justify-between gap-2 rounded-2xl bg-[var(--stage-accent)] px-4 text-[var(--stage-accent-fg)]')}>
+            <span className="min-w-0 truncate text-left text-base font-extrabold">
               {onLastPage && next
-                ? <><span className="block text-[11px] font-bold uppercase tracking-[0.1em] opacity-75">Next song</span>{next.title}</>
-                : <>{'Next'}{nextPageHeading && <span className="block text-[11px] font-bold uppercase tracking-[0.1em] opacity-75">{nextPageHeading}</span>}</>}
+                ? <><span className="block text-[11px] font-bold uppercase tracking-[0.12em] opacity-75">Up next</span>{next.title}{next.song_key && <span className="font-semibold opacity-75"> · {next.song_key}</span>}</>
+                : <>{nextPageHeading && <span className="block text-[11px] font-bold uppercase tracking-[0.12em] opacity-75">{nextPageHeading}</span>}{'Next page'}</>}
             </span>
             <ChevronRight className="h-7 w-7 shrink-0" />
           </button>
@@ -413,18 +428,12 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
           <div onClick={e => e.stopPropagation()}
             className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border border-[var(--stage-line)] bg-[var(--stage-surface)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-lg sm:rounded-3xl">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold">{sheet === 'list' ? 'Running order' : 'On-stage tools'}</h2>
+              <h2 className="font-display text-xl font-semibold">{sheet === 'list' ? (setlistTitle ?? 'Running order') : 'Tools'}</h2>
               <button type="button" onClick={() => setSheet(null)} aria-label="Close" className={cn(btn, 'h-10 w-10 hover:bg-[var(--stage-raised)]')}><X className="h-5 w-5" /></button>
             </div>
 
             {sheet === 'tools' && (
               <div className="space-y-5">
-                {song.notes && (
-                  <div className="rounded-2xl bg-[var(--stage-raised)] p-4">
-                    <p className="mb-1 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-[var(--stage-section)]"><StickyNote className="h-3.5 w-3.5" /> Band notes</p>
-                    <p className="whitespace-pre-wrap text-base">{song.notes}</p>
-                  </div>
-                )}
 
                 <ToolRow label="Key" hint={song.song_key ? `Written in ${song.song_key}` : undefined}>
                   <Stepper onMinus={() => setSemitones(n => n - 1)} onPlus={() => setSemitones(n => n + 1)}
@@ -455,7 +464,7 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
                 </ToolRow>
 
                 <div className="grid grid-cols-2 gap-2 border-t border-[var(--stage-line)] pt-4">
-                  <button type="button" onClick={openEditor} className={cn(btn, 'h-12 gap-2 bg-[var(--stage-raised)] font-bold')}><Pencil className="h-4 w-4" /> Edit this chart</button>
+                  <button type="button" onClick={openEditor} className={cn(btn, 'h-12 gap-2 bg-[var(--stage-raised)] font-bold')}><Pencil className="h-4 w-4" /> Edit chords</button>
                   <button type="button" onClick={() => { showPage(0, -1); setSheet(null) }} className={cn(btn, 'h-12 gap-2 bg-[var(--stage-raised)] font-bold')}><ArrowDownToLine className="h-4 w-4 rotate-180" /> First page</button>
                 </div>
               </div>
@@ -498,15 +507,28 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
       )}
 
       {sheet === 'edit' && (
+        // The same section-by-section editor as the song page, on a light card so it reads like it does there.
         <div className="absolute inset-0 z-10 flex flex-col bg-[var(--stage-bg)]">
-          <div className="flex shrink-0 items-center gap-2 border-b border-[var(--stage-line)] bg-[var(--stage-surface)] px-3 py-2">
+          <div className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))]">
             <button type="button" onClick={() => setSheet(null)} className={cn(btn, 'h-11 px-3 font-bold hover:bg-[var(--stage-raised)]')}>Cancel</button>
-            <p className="min-w-0 flex-1 truncate text-center text-sm font-bold">Editing {song.title}{currentKey ? ` · ${currentKey}` : ''}</p>
+            <p className="min-w-0 flex-1 truncate text-center font-display text-lg font-semibold">{song.title}{currentKey ? ` · ${currentKey}` : ''}</p>
             <button type="button" onClick={saveEdit} disabled={saving} className={cn(btn, 'h-11 gap-2 bg-[var(--stage-accent)] px-4 font-bold text-[var(--stage-accent-fg)]')}><Save className="h-4 w-4" /> Save</button>
           </div>
-          <textarea value={draft} onChange={e => setDraft(e.target.value)} spellCheck={false} aria-label="Chord chart"
-            className="flex-1 resize-none bg-[var(--stage-bg)] p-5 font-mono text-base leading-relaxed text-[var(--stage-text)] focus:outline-none" />
-          <p className="shrink-0 border-t border-[var(--stage-line)] px-4 py-2 text-xs text-[var(--stage-muted)]">Chords go in square brackets before the word, e.g. [G]Hello [C]world. Saving updates the song for everyone.</p>
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
+            <div className="mx-auto max-w-3xl rounded-2xl bg-brand-50 p-3 text-gray-900 sm:p-4">
+              <ChordBlocksEditor
+                blocks={draftDoc.blocks}
+                onChange={blocks => setDraftDoc(d => ({ ...d, blocks }))}
+                colors={draftDoc.colors}
+                onColorChange={(type, color) => setDraftDoc(d => {
+                  const colors = { ...d.colors }
+                  if (color) colors[type] = color
+                  else delete colors[type]
+                  return { ...d, colors }
+                })}
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>,
