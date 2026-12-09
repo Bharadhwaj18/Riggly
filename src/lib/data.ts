@@ -412,7 +412,7 @@ export const getCachedPersonalFinance = cache(async (): Promise<PersonalFinance 
   const balances = balancesByWorkspace(txns.data ?? [])
   const nameOf = (id: string | null) => (profiles.data ?? []).find(p => p.id === id)?.display_name ?? 'A member'
   const toItem = (p: NonNullable<typeof payments.data>[number], other: string): PersonalPayment => ({
-    id: p.id, workspaceName: meta[p.workspace_id ?? '']?.name ?? '', currency: meta[p.workspace_id ?? '']?.currency ?? 'INR', amount: p.amount, description: p.category === 'balance_reimbursement' ? 'Balance reimbursement' : p.description, otherName: other,
+    id: p.id, workspaceName: meta[p.workspace_id ?? '']?.name ?? '', currency: meta[p.workspace_id ?? '']?.currency ?? 'INR', amount: p.amount, description: p.category === 'balance_reimbursement' ? 'Pay back' : p.description, otherName: other,
   })
   return {
     holdings: open.map(m => ({ workspaceId: m.workspace.id, name: m.workspace.name, currency: meta[m.workspace.id].currency, balance: balances[m.workspace.id] ?? 0 })),

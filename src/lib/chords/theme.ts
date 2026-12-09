@@ -90,7 +90,7 @@ export function getStageChordSheetCss(fontSize: number): string {
 /** Printable PDF export — font/size set on `body` by the caller instead of `.chord-sheet`. */
 export function getPrintChordSheetCss(): string {
   return buildChordSheetCss({
-    chordColor: '#c08d62',
+    chordColor: '#1f5a43',
     columnGap: '0.2rem',
     paragraphMarginBottom: '1.25rem',
     commentColor: '#6b7280',

@@ -83,7 +83,7 @@ export const DEFAULT_CATEGORIES: FinanceCategory[] = [
   { key: 'venue', label: 'Venue', direction: 'out' },
   { key: 'media', label: 'Media', direction: 'out' },
   { key: 'sound', label: 'Sound', direction: 'out' },
-  { key: REIMBURSEMENT_KEY, label: 'Reimbursement', direction: 'out' },
+  { key: REIMBURSEMENT_KEY, label: 'Paid from my pocket', direction: 'out' },
   { key: 'misc', label: 'Misc', direction: 'out' },
 ]
 

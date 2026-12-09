@@ -206,7 +206,7 @@ export function SplitHistoryList({ runs, unpaidPendingIds }: Props) {
                                   <div key={c.name} className="flex justify-between gap-3">
                                     <span>{c.name}</span>
                                     <span className="tabular-nums">
-                                      {fmt(c.cut)}{c.reimbursement > 0 ? ` + ${fmt(c.reimbursement)} reimbursed` : ''}
+                                      {fmt(c.cut)}{c.reimbursement > 0 ? ` + ${fmt(c.reimbursement)} paid back` : ''}
                                     </span>
                                   </div>
                                 ))}

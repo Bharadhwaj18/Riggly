@@ -32,34 +32,40 @@ function buildSetlistPrintHtml(setlist: Setlist, songs: Song[]): string {
   <meta charset="UTF-8"/>
   <title>${escapeHtml(setlist.title)} — Setlist</title>
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: sans-serif; font-size: 14px; margin: 20mm; color: #111; }
-    h1 { margin: 0 0 4px; font-size: 22px; }
-    .meta { color: #6b7280; font-size: 13px; margin-bottom: 4px; }
-    .notes { color: #6b7280; font-size: 12px; font-style: italic; margin-bottom: 20px; }
-    hr { border: none; border-top: 2px solid #d4a373; margin: 12px 0 20px; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @page { margin: 0; }
+    body { font-family: 'Manrope', 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 14px; margin: 0; color: #16241d; }
+    .head { background: #14392b; color: #fff; padding: 14mm 20mm 10mm; border-bottom: 1.2mm solid #1f5a43; }
+    h1 { margin: 0 0 4px; font-family: 'Fraunces', Georgia, 'Times New Roman', serif; font-size: 26px; font-weight: 700; }
+    .meta { color: #a9cdb8; font-size: 13px; margin: 0; }
+    .notes { color: #5e6b63; font-size: 12px; font-style: italic; margin: 0 0 16px; }
+    .body { padding: 10mm 20mm 14mm; }
     table { width: 100%; border-collapse: collapse; }
-    th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #9ca3af; padding: 8px 6px; border-bottom: 2px solid #e5e7eb; }
-    td { padding: 10px 6px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
-    td:first-child { color: #9ca3af; width: 32px; }
-    .key { font-weight: 700; color: #c08d62; }
-    .footer { margin-top: 24px; font-size: 11px; color: #d1d5db; text-align: right; }
+    th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #14392b; background: #e6ebe4; padding: 8px 8px; border-bottom: 2px solid #1f5a43; }
+    td { padding: 10px 8px; border-bottom: 1px solid #dde1d8; vertical-align: middle; }
+    tr:nth-child(even) td { background: #f6f7f4; }
+    td:first-child { color: #8a968f; width: 32px; }
+    .key { font-weight: 700; color: #1f5a43; }
+    .footer { margin-top: 24px; font-size: 11px; color: #8a968f; text-align: right; }
   </style>
 </head>
 <body>
-  <h1>${escapeHtml(setlist.title)}</h1>
-  ${date || setlist.venue ? `<p class="meta">${[date, setlist.venue ? escapeHtml(setlist.venue) : ''].filter(Boolean).join(' · ')}</p>` : ''}
-  ${setlist.notes ? `<p class="notes">${escapeHtml(setlist.notes)}</p>` : ''}
-  <hr/>
-  <table>
-    <thead>
-      <tr>
-        <th>#</th><th>Title</th><th>Artist</th><th>Key</th><th>BPM</th>
-      </tr>
-    </thead>
-    <tbody>${rows}</tbody>
-  </table>
-  <p class="footer">${APP_NAME}</p>
+  <div class="head">
+    <h1>${escapeHtml(setlist.title)}</h1>
+    ${date || setlist.venue ? `<p class="meta">${[date, setlist.venue ? escapeHtml(setlist.venue) : ''].filter(Boolean).join(' · ')}</p>` : ''}
+  </div>
+  <div class="body">
+    ${setlist.notes ? `<p class="notes">${escapeHtml(setlist.notes)}</p>` : ''}
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>Title</th><th>Artist</th><th>Key</th><th>BPM</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p class="footer">${APP_NAME}</p>
+  </div>
   <script>window.onload = () => { window.print(); }<\/script>
 </body>
 </html>`

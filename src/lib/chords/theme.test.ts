@@ -49,7 +49,7 @@ describe('getPrintChordSheetCss (SongPdfExport)', () => {
   })
 
   it('uses the print-specific chord color and paragraph spacing', () => {
-    expect(css).toContain('.chord { color: #c08d62; font-weight: 700; }')
+    expect(css).toContain('.chord { color: #1f5a43; font-weight: 700; }')
     expect(css).toContain('.paragraph { margin-bottom: 1.25rem; }')
   })
 })

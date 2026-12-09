@@ -215,7 +215,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
         member_id: memberId === AUTO || isAccountValue(memberId) ? null : memberId,
         account_id: isReimbursement ? null : accountIdOf(memberId),
         amount: effectiveDir === 'credit' ? amt : -amt,
-        description: description.trim() || (isReimbursement ? 'Reimbursement' : effectiveDir === 'credit' ? 'Credit' : 'Debit'),
+        description: description.trim() || (isReimbursement ? 'Paid from pocket' : effectiveDir === 'credit' ? 'Credit' : 'Debit'),
         category,
         show_id: resolvedShowId,
         budget_id: !forShow && effectiveDir === 'debit' && !isReimbursement && budgetId ? budgetId : null,
@@ -374,7 +374,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
           {/* Reimbursement: who gets it back, required — the point of this kind. */}
           {isReimbursement && (
             <div>
-              <label htmlFor="entry-reimburse" className={labelCls}>Who gets this back?</label>
+              <label htmlFor="entry-reimburse" className={labelCls}>Who paid from their pocket?</label>
               <Select id="entry-reimburse" value={memberId === AUTO ? '' : memberId} onChange={e => set('memberId', e.target.value)} className={inputCls} required>
                 <option value="" disabled>Choose a person</option>
                 {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -435,7 +435,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
                 )}
                 <p className="mt-1.5 text-xs text-gray-500">
                   {chosen
-                    ? (dir === 'credit' ? `Goes straight into ${chosen.name}.` : `Comes straight out of ${chosen.name}. Nobody needs reimbursing.`)
+                    ? (dir === 'credit' ? `Goes straight into ${chosen.name}.` : `Comes straight out of ${chosen.name}. Nobody needs paying back.`)
                     : memberId === AUTO
                       ? (dir === 'credit' ? 'You’re holding this money for the band.' : 'You paid this yourself, so the band owes you it back.')
                       : ''}

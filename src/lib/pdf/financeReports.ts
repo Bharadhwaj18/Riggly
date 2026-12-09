@@ -173,7 +173,7 @@ export function buildSplitReportPdf(
 
     pdf.subHeading('Who\'s getting what')
     const whoRows: string[][] = s.cuts.map(c => [
-      c.reimbursement > 0.01 ? `${c.name} (incl. ${fmt(c.reimbursement)} reimbursement)` : c.name,
+      c.reimbursement > 0.01 ? `${c.name} (incl. ${fmt(c.reimbursement)} paid from pocket)` : c.name,
       fmt(c.cut + c.reimbursement),
     ])
     whoRows.push([`${fund} (${bandPct}%) — kept by ${s.bandFundHolderName}`, fmt(s.bandFundAmount)])
@@ -203,7 +203,7 @@ export function buildSplitReportPdf(
     autoTable(pdf.doc, {
       ...TABLE_THEME,
       startY: pdf.y,
-      head: [['Member', 'Cut', 'Reimbursed', 'Owed from this show']],
+      head: [['Member', 'Cut', 'Paid back', 'Owed from this show']],
       body: showLines.map(({ r, line }) => [
         r.name,
         fmt(line.entitlement),
@@ -232,7 +232,7 @@ export function buildSplitReportPdf(
       const lines: { label: string; value: string; valueColor?: string; indent?: boolean; muted?: boolean }[] = []
       lines.push({ label: `${r.name}'s cut`, value: `+ ${fmt(line.entitlement)}`, indent: true })
       if (line.guaranteedReimbursed > 0.01) {
-        lines.push({ label: `${r.name}'s reimbursement (fuel etc. — paid back in full)`, value: `+ ${fmt(line.guaranteedReimbursed)}`, indent: true, valueColor: COLORS.accentDark })
+        lines.push({ label: `${r.name} paid from pocket (fuel etc. — paid back in full)`, value: `+ ${fmt(line.guaranteedReimbursed)}`, indent: true, valueColor: COLORS.accentDark })
       }
       if (line.cashPosition < 0) {
         lines.push({ label: `${r.name} paid out of pocket for the show`, value: `- ${fmt(line.cashPosition)}`, indent: true, muted: true })

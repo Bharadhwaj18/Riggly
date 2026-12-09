@@ -71,7 +71,7 @@ export function PendingPaymentsBanner({ payments, profiles }: Props) {
               {g.items.map(p => (
                 <div key={p.id} className="flex items-baseline justify-between gap-3 text-xs text-gray-500">
                   <span className="min-w-0 truncate">
-                    {p.category === 'balance_reimbursement' ? 'Balance reimbursement' : p.description}
+                    {p.category === 'balance_reimbursement' ? 'Pay back' : p.description}
                   </span>
                   <span className="shrink-0 tabular-nums">{fmt(p.amount)}</span>
                 </div>

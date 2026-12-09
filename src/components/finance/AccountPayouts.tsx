@@ -150,7 +150,7 @@ export function OwedToYou({ payments, accounts, profiles }: { payments: PendingP
           <div key={p.id} className="flex items-center gap-3 rounded-xl bg-white px-3.5 py-3 text-gray-800">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold">{payerName(p)} · {fmt(p.amount)}</p>
-              <p className="truncate text-xs text-gray-500">{p.category === 'balance_reimbursement' ? 'Balance reimbursement' : p.description}</p>
+              <p className="truncate text-xs text-gray-500">{p.category === 'balance_reimbursement' ? 'Pay back' : p.description}</p>
             </div>
             <MarkPaidButton payment={p} payerName={payerName(p)} payeeName="you" mode="receiver" label="I got it" />
           </div>

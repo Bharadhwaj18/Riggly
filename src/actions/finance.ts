@@ -64,7 +64,7 @@ async function validateTransactionWrite(
 
   if (data.account_id) {
     if (!(await getCachedFinanceSettings()).features.accounts) return 'Band accounts are switched off for this workspace.'
-    if (data.category === 'reimbursement') return 'A reimbursement is paid back to a person, not an account.'
+    if (data.category === 'reimbursement') return 'Money paid from someone’s pocket is paid back to a person, not an account.'
     const { data: account } = await supabase.from('finance_accounts').select('archived_at').eq('id', data.account_id).maybeSingle()
     if (!account) return 'That account is no longer there.'
     if (account.archived_at) return 'That account is archived. Pick another, or bring it back first.'

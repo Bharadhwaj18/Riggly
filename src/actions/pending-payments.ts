@@ -56,7 +56,7 @@ export async function requestBalanceReimbursement(memberId: string, payerId: str
 
   const alreadyPending = (open ?? []).reduce((s, p) => s + p.amount, 0)
   const amount = Math.round((-balance - alreadyPending) * 100) / 100
-  if (amount <= 0) return { error: 'Nothing left to reimburse for this member.' }
+  if (amount <= 0) return { error: 'Nothing left to pay back for this member.' }
 
   const existing = (open ?? []).find(p => fromAccount ? p.from_account === fromAccount : p.from_member === payerId)
   let paymentId: string | null = existing?.id ?? null
@@ -73,7 +73,7 @@ export async function requestBalanceReimbursement(memberId: string, payerId: str
       from_account: fromAccount,
       to_member: memberId,
       amount,
-      description: `Balance reimbursement to ${recipient?.display_name ?? 'member'}`,
+      description: `Paying back ${recipient?.display_name ?? 'member'}`,
       category: BALANCE_REIMBURSEMENT,
       show_id: null,
       workspace_id: workspaceId,
@@ -86,7 +86,7 @@ export async function requestBalanceReimbursement(memberId: string, payerId: str
     await sendNotification({
       recipientId: payerId,
       title: `You owe ${await moneyText(amount)}`,
-      body: 'Balance reimbursement',
+      body: 'Pay back',
       link: paymentId ? `/finance?pay=${paymentId}` : '/finance',
       type: 'payment_owed',
     })

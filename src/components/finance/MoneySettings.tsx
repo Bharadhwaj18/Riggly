@@ -400,7 +400,7 @@ export function MoneySettings({ initial, members, canEdit, usedTags = [] }: Prop
             </div>
           ))}
         </div>
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-gray-500"><Lock className="h-3.5 w-3.5" /> Locked categories can be renamed but not deleted. Reimbursement is always paid back in full when a show is split. Deleting a category doesn’t touch entries already in it.</p>
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-gray-500"><Lock className="h-3.5 w-3.5" /> Locked categories can be renamed but not deleted. “Paid from my pocket” is always paid back in full when a show is split. Deleting a category doesn’t touch entries already in it.</p>
       </section>
 
       {/* Tags */}

@@ -192,10 +192,9 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
     [pooled, memberFundBalances]
   )
 
-  // Manual mode (default): show each person's amount owed and everyone's
-  // Band Fund, and let a person assign who pays whom themselves. Auto mode
-  // (WIP): the algorithm's own routed payments above.
-  const [pickedMode, setMode] = useState<'manual' | 'auto'>('manual')
+  // Auto mode (default): the algorithm's own routed payments above. Manual mode: show each person's
+  // amount owed and everyone's Band Fund, and let a person assign who pays whom themselves.
+  const [pickedMode, setMode] = useState<'manual' | 'auto'>('auto')
   // Money sitting in a band account is paid out by hand, so Auto mode (which routes between members) steps aside.
   const hasAccountMoney = selectedShows.some(s => (txnsByShow[s.id] ?? []).some(t => t.account_id))
   const mode = hasAccountMoney ? 'manual' : pickedMode
@@ -586,7 +585,7 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
                                   <span>
                                     {nameOf(id)}
                                     {notInvolved && <span className="ml-1.5 text-[10px] font-medium text-gray-400">(not involved)</span>}
-                                    {reimbursement > 0 && <span className="ml-1.5 text-[10px] font-medium text-sky-700">+{fmt(reimbursement)} reimb.</span>}
+                                    {reimbursement > 0 && <span className="ml-1.5 text-[10px] font-medium text-sky-700">+{fmt(reimbursement)} paid from pocket</span>}
                                   </span>
                                   <span className="font-semibold tabular-nums">{fmt(cut + reimbursement)}</span>
                                 </div>
@@ -649,7 +648,7 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
           {/* 3 · Who gets what — Manual / Auto mode switch */}
           {perShow.length > 0 && !hasAccountMoney && (
             <SegmentedTabs
-              tabs={[{ value: 'manual', label: 'Manual' }, { value: 'auto', label: 'Auto mode (WIP)' }]}
+              tabs={[{ value: 'auto', label: 'Auto' }, { value: 'manual', label: 'Manual' }]}
               value={mode}
               onChange={setMode}
             />
@@ -685,7 +684,7 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
                       {(guaranteedReimbursement > 0.01 || topUp > 0.01) && (
                         <p className="mt-1 pl-11 text-xs text-gray-400">
                           {fmt(cut)} cut
-                          {guaranteedReimbursement > 0.01 && ` + ${fmt(guaranteedReimbursement)} fuel/expense reimbursement`}
+                          {guaranteedReimbursement > 0.01 && ` + ${fmt(guaranteedReimbursement)} paid from pocket (fuel etc.)`}
                           {topUp > 0.01 && ` + ${fmt(topUp)} balance top-up`}
                         </p>
                       )}
@@ -836,7 +835,7 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
                               )}
                               {line.guaranteedReimbursed > 0 && (
                                 <div className="flex items-center justify-between text-sky-700">
-                                  <span>Reimbursement (fuel etc. — paid back in full)</span>
+                                  <span>Paid from pocket (fuel etc. — paid back in full)</span>
                                   <span className="tabular-nums">+{fmt(line.guaranteedReimbursed)}</span>
                                 </div>
                               )}

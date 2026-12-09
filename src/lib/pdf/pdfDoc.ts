@@ -20,17 +20,18 @@ export const MARGIN = { left: 16, right: 16, top: 30, bottom: 22 }
 export const CONTENT_W = PAGE_W - MARGIN.left - MARGIN.right
 export const CONTENT_BOTTOM = PAGE_H - MARGIN.bottom
 
-// The app's own palette (see globals.css), not a generic report blue/purple.
+// The app's own forest-green palette (see globals.css), not a generic report blue/purple.
 export const COLORS = {
-  ink: '#2a2116',
-  sub: '#6b6153',
-  faint: '#a89f8f',
-  accent: '#a87a52', // brand-600
-  accentDark: '#7a5436', // brand-700
-  accentSoft: '#faedcd', // brand-300
-  headBandFill: '#f5efdc',
-  border: '#e6ddc8',
-  positive: '#3f7d4a',
+  ink: '#16241d', // gray-900
+  sub: '#5e6b63', // gray-500
+  faint: '#8a968f', // gray-400
+  accent: '#1f5a43', // brand-400, the primary green
+  accentDark: '#14392b', // brand-600/700, also the app's sidebar and feature-card green
+  accentSoft: '#a9cdb8', // sidebar accent: light text on the dark green
+  headBandFill: '#e6ebe4', // brand-100
+  border: '#dde1d8', // brand-200
+  stripe: '#f6f7f4', // gray-50, alternate table rows
+  positive: '#2f7d4f',
   negative: '#b3432b',
 } as const
 
@@ -71,27 +72,49 @@ export class PdfDoc {
   drawHeader() {
     const { doc } = this
     const first = this.pageNum === 1
-    doc.setFont('helvetica', 'bold')
-    doc.setTextColor(COLORS.ink)
-    doc.setFontSize(first ? 18 : 11)
-    doc.text(this.opts.title, MARGIN.left, first ? 15 : 12)
 
-    let ruleY = first ? 22 : 16
-    if (first && this.opts.subtitleLines?.length) {
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(9.5)
-      doc.setTextColor(COLORS.sub)
+    let ruleY: number
+    if (first) {
+      // The first page opens on a dark-green band (the same green as the app's sidebar and feature cards),
+      // sized to the title and however many subtitle lines there are.
       let ty = 21
-      for (const line of this.opts.subtitleLines) {
-        doc.text(line, MARGIN.left, ty)
-        ty += 4.6
-      }
-      ruleY = ty + 1.5
-    }
+      const lines = this.opts.subtitleLines ?? []
+      if (lines.length) ty += lines.length * 4.6
+      const bandH = Math.max(27, (lines.length ? ty : 22) + 4)
+      doc.setFillColor(COLORS.accentDark)
+      doc.rect(0, 0, PAGE_W, bandH, 'F')
+      doc.setFillColor(COLORS.accent)
+      doc.rect(0, bandH, PAGE_W, 1.2, 'F')
 
-    doc.setDrawColor(COLORS.border)
-    doc.setLineWidth(0.4)
-    doc.line(MARGIN.left, ruleY, PAGE_W - MARGIN.right, ruleY)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(18)
+      doc.setTextColor('#ffffff')
+      doc.text(this.opts.title, MARGIN.left, 15)
+
+      if (lines.length) {
+        doc.setFont('helvetica', 'normal')
+        doc.setFontSize(9.5)
+        doc.setTextColor(COLORS.accentSoft)
+        let ly = 21
+        for (const line of lines) {
+          doc.text(line, MARGIN.left, ly)
+          ly += 4.6
+        }
+      }
+      ruleY = bandH + 1.2
+    } else {
+      // Later pages: a slim green bar and the title in green, so the document still reads as one.
+      doc.setFillColor(COLORS.accentDark)
+      doc.rect(0, 0, PAGE_W, 3, 'F')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(11)
+      doc.setTextColor(COLORS.accentDark)
+      doc.text(this.opts.title, MARGIN.left, 12)
+      doc.setDrawColor(COLORS.border)
+      doc.setLineWidth(0.4)
+      doc.line(MARGIN.left, 16, PAGE_W - MARGIN.right, 16)
+      ruleY = 16
+    }
 
     // Content never starts closer to the header than the standard top
     // margin (keeps a slim continuation-page header from looking cramped),
@@ -296,7 +319,7 @@ export class PdfDoc {
       this.doc.line(MARGIN.left, ruleY, PAGE_W - MARGIN.right, ruleY)
       this.doc.setFont('helvetica', 'normal')
       this.doc.setFontSize(8)
-      this.doc.setTextColor(COLORS.faint)
+      this.doc.setTextColor(COLORS.sub)
       this.doc.text(this.opts.footerNote, MARGIN.left, ruleY + 5)
       const label = `Page ${i} of ${total}`
       const w = this.doc.getTextWidth(label)
@@ -327,5 +350,5 @@ export const TABLE_THEME = {
     fontStyle: 'bold' as const,
     lineWidth: { bottom: 0.4 },
   },
-  alternateRowStyles: { fillColor: '#fbf8ee' },
+  alternateRowStyles: { fillColor: COLORS.stripe },
 } as const

@@ -249,10 +249,10 @@ export default async function FinancePage() {
                     <div className="mt-1">
                       <p className="text-[11px] font-bold text-red-700">
                         {incoming.length > 0
-                          ? `${fmt(covered, currency)} assigned: ${incoming.map(p => p.from_account ? (accounts.find(a => a.id === p.from_account)?.name ?? 'Account') : nameOf(p.from_member)).join(', ')}`
-                          : 'Reimbursement pending'}
+                          ? `${fmt(covered, currency)} being paid back by ${incoming.map(p => p.from_account ? (accounts.find(a => a.id === p.from_account)?.name ?? 'Account') : nameOf(p.from_member)).join(', ')}`
+                          : `${m.name} paid ${fmt(-m.balance, currency)} out of pocket`}
                       </p>
-                      {-m.balance - covered > 0.005 && <ReimburseButton memberId={m.id} payers={payerChoices} />}
+                      {-m.balance - covered > 0.005 && <ReimburseButton memberId={m.id} payers={payerChoices} name={m.name} />}
                     </div>
                   )
                 })()}

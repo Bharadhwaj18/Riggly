@@ -35,13 +35,13 @@ function buildSongPrintHtml(song: Song): string {
   <title>${escapeHtml(song.title)}</title>
   <style>
     ${getCss()}
-    * { box-sizing: border-box; }
-    body { font-family: monospace; font-size: 14px; margin: 20mm; color: #111; }
-    h1 { margin: 0 0 4px; font-size: 22px; }
-    .artist { color: #555; margin: 0 0 6px; font-family: sans-serif; }
-    .meta { font-family: sans-serif; font-size: 12px; color: #888; margin-bottom: 4px; }
-    .notes { font-family: sans-serif; font-size: 12px; color: #555; font-style: italic; margin-bottom: 16px; border-left: 3px solid #d4a373; padding-left: 8px; }
-    hr { border: none; border-top: 1px solid #ddd; margin: 12px 0 16px; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-family: monospace; font-size: 14px; margin: 20mm; color: #16241d; }
+    h1 { margin: 0 0 4px; font-family: 'Fraunces', Georgia, 'Times New Roman', serif; font-size: 26px; color: #14392b; }
+    .artist { color: #5e6b63; margin: 0 0 6px; font-family: 'Manrope', 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .meta { font-family: 'Manrope', 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12px; color: #5e6b63; margin-bottom: 4px; }
+    .notes { font-family: 'Manrope', 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12px; color: #34443b; font-style: italic; margin-bottom: 16px; border-left: 3px solid #1f5a43; background: #f6f7f4; padding: 6px 10px; }
+    hr { border: none; border-top: 2px solid #1f5a43; margin: 12px 0 16px; }
     ${getPrintChordSheetCss()}
   </style>
 </head>
