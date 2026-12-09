@@ -10,3 +10,5 @@ export const APP_TAGLINE = 'A rig for every gig'
 /** Lower-case, no spaces: for file names. */
 export const APP_SLUG = 'riggly'
 export const APP_EMAIL_PLACEHOLDER = 'you@example.com'
+/** Where "Contact" on the public front page sends people. Empty: the contact link is hidden. */
+export const CONTACT_EMAIL = ''
