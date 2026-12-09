@@ -24,18 +24,19 @@ export const SITE_CSS = `
 @media (hover: hover) and (pointer: fine) {
   .lp-hover-soft:hover { background-color: rgba(255,255,255,.08); }
   .lp-cta:hover { filter: brightness(1.08); }
-  .lp-jack:hover .lp-plug { transform: translateX(5px); }
   .lp-more:hover .lp-arrow { transform: translateX(3px); }
 }
-.lp-plug, .lp-arrow { transition: transform 200ms var(--ease-out); }
+.lp-arrow { transition: transform 200ms var(--ease-out); }
 
-/* The accent follows the workspace channel: a colour change, so plain ease. */
-.lp-color { transition: background-color 300ms ease, color 300ms ease, box-shadow 300ms ease, fill 300ms ease, stroke 300ms ease; }
-.lp-bar { transition: transform 200ms var(--ease-out), background-color 300ms ease; }
+/* The hero colours itself in when the band switches on: a colour change, so plain ease. */
+.lp-color { transition: background-color 300ms ease, color 300ms ease, box-shadow 300ms ease; }
 
-/* Knobs follow the finger: no transition. A clear focus ring for keyboards. */
-.lp-knob { touch-action: none; outline: none; }
-.lp-knob:focus-visible { box-shadow: 0 0 0 3px #0b0b0b, 0 0 0 5px var(--accent); }
+/* Carousels: slides glide along the row (on-screen movement, so ease-in-out); the one in the middle is in focus. */
+.lp-slide { transform: translateX(var(--x)) scale(.86); opacity: 0; transition: transform 800ms var(--ease-in-out), opacity 500ms ease; will-change: transform; }
+.lp-slide[data-off="side"] { opacity: .32; }
+.lp-slide[data-off="center"] { transform: translateX(var(--x)); opacity: 1; }
+.lp-dot { width: 6px; background: rgba(255,255,255,.22); transition: background-color 200ms ease, transform 200ms var(--ease-out); }
+.lp-dot[data-on="true"] { background: rgba(255,255,255,.85); transform: scale(1.35); }
 
 /* The hero mess: grabbable; sideways flicks on touch don't fight the page scroll. */
 .lp-mess { touch-action: pan-y; box-shadow: 0 18px 40px -12px rgba(0,0,0,.7); will-change: transform; }
@@ -63,8 +64,6 @@ export const SITE_CSS = `
 .rig-dome:focus-visible { box-shadow: 0 3px 0 #3a3a3a, 0 0 0 3px #0b0b0b, 0 0 0 5px var(--accent); }
 .rig-led { background: radial-gradient(circle at 50% 60%, #5a1414, #2a0606); transition: background 120ms ease, box-shadow 220ms var(--ease-out); }
 [data-on="true"] .rig-led { background: radial-gradient(circle at 50% 55%, #ff8a8a, #ff2d2d 55%, #b30000); box-shadow: 0 0 10px 3px rgba(255,45,45,.75), 0 0 26px 6px rgba(255,45,45,.35); }
-.lp-screen::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(0,0,0,.55); pointer-events: none; transition: opacity 300ms var(--ease-out); }
-[data-on="true"] .lp-screen::after { opacity: 0; }
 
 /* Translucent header: content scrolls under it, with a soft fade instead of a hard line. */
 .lp-head { background: rgba(11,11,11,.72); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
@@ -79,6 +78,9 @@ details[open] .lp-faq-chev { transform: rotate(180deg); }
   @keyframes lp-fade { from { opacity: 0; } }
   .lp-app, .lp-app[data-on="true"] { transform: none; }
   .lp-press:active, .lp-stomp:active, .rig-dome:active { transform: none; }
+  /* Crossfade in place instead of sliding. */
+  .lp-slide, .lp-slide[data-off="center"] { transform: translateX(-50%); transition: opacity 500ms ease; }
+  .lp-slide[data-off="side"] { opacity: 0; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .lp-head { background: #0b0b0b; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -87,59 +89,57 @@ details[open] .lp-faq-chev { transform: rotate(180deg); }
 
 export interface PedalInfo {
   id: string
-  model: string
   name: string
   color: string
-  /** Written on the masking tape that holds the cable down on the way into this pedal. */
-  tape: string
   title: string
   blurb: string
   points: string[]
+  /** Shown on the tutorials page. */
   tip: string
 }
 
 export const PEDALS: PedalInfo[] = [
   {
-    id: 'setlists', model: 'SL-1 · Set Builder', name: 'Setlists', color: '#fb923c', tape: '01 plan the set',
-    title: 'Build the set. Know exactly how long it runs.',
-    blurb: 'Drag songs into order and Riggly works out start times, the finish, key changes and the energy through the night.',
-    points: ['Sections for sets, encores and breaks', 'Print it or share it with the band', 'Save it offline before you leave'],
-    tip: 'Tap “Save offline” on the way to the gig. Stage mode then opens with no signal.',
+    id: 'setlists', name: 'Setlists', color: '#fb923c',
+    title: 'Put the songs in order and see how long the set runs.',
+    blurb: 'Drag songs into sections like Entry or Main Set, and the estimated time updates as you go. Make a setlist for a show and it takes the date and venue from it.',
+    points: ['Print it, or share it with the band', 'Save it offline before you leave for the venue', 'Stage mode shows one song at a time, in large type'],
+    tip: 'Tap “Save offline” while you still have signal. Stage mode then opens at the venue with none.',
   },
   {
-    id: 'songs', model: 'CH-2 · Chord Driver', name: 'Songs', color: '#2dd4bf', tape: '02 learn the songs',
-    title: 'Every chart, in every key, on a screen you can read.',
-    blurb: 'Chords sit over the words, sorted into sections. Change key in a turn, then go to Stage mode: big text, a page at a time, turned by tap or pedal.',
-    points: ['Paste a chord sheet and the sections are picked up', 'Stage mode works with a page-turner pedal', 'Works offline at the venue'],
-    tip: 'Select a chord line and press ⌘⇧K (Ctrl+Shift+K) to mark it as chords in one go.',
+    id: 'songs', name: 'Songs', color: '#2dd4bf',
+    title: 'Chord charts with the words, in whatever key the singer needs.',
+    blurb: 'Paste a chord sheet from a website or import a PDF, and the verses and choruses become sections you can move around. The + and − buttons shift every chord in the chart.',
+    points: ['Search by title, artist, key or tag', 'Band notes for the capo, the ending, the dynamics'],
+    tip: 'Select a line and press ⌘⇧K (Ctrl+Shift+K) to mark it as chords.',
   },
   {
-    id: 'calendar', model: 'CL-3 · Date Delay', name: 'Calendar', color: '#60a5fa', tape: '03 book the dates',
-    title: 'Gigs, rehearsals and deadlines in one band calendar.',
-    blurb: 'Everyone sees what’s coming, from soundcheck times to the day the poster’s due, so nobody has to ask in the group chat.',
-    points: ['Shows with venue, times and the setlist', 'Rehearsals and deadlines alongside', 'Mark yourself away so the band knows'],
-    tip: 'Tap any day to add an event, a show, a task, or to mark yourself unavailable.',
+    id: 'calendar', name: 'Calendar', color: '#60a5fa',
+    title: 'One calendar for the whole band.',
+    blurb: 'Shows, rehearsals and task due dates share the month view. When someone marks themselves unavailable, it shows up there too, so a clash is visible before anyone confirms a booking.',
+    points: ['Tap a day to add an event, a show or a task', 'Hide the kinds of entry you don’t need', 'Each device remembers your filter'],
+    tip: 'Tap any day to add an event, a show or a task, or to mark yourself unavailable.',
   },
   {
-    id: 'finances', model: 'FN-4 · Fair Split', name: 'Finances', color: '#facc15', tape: '04 split the money',
-    title: 'The money, worked out. Fairly, in front of everyone.',
-    blurb: 'Fees, costs and budgets per gig, a band fund, and splits that show each person what they’re owed and who’s paid.',
-    points: ['Splits, payouts and pay-backs', 'Reports for any period, ready for your accountant', 'Each person sees what their role allows'],
-    tip: 'Log every fee and expense against its show. Split then knows exactly what’s left to share.',
+    id: 'finances', name: 'Finances', color: '#facc15',
+    title: 'Every fee and expense, logged against its show.',
+    blurb: 'Each entry records who got the money or who paid, and for which show. After the gig, Split takes the costs off the fee and divides what’s left, with a share for the band fund if you keep one.',
+    points: ['Balances for each person and the band fund', 'Mark people paid as you settle up', 'History, reports and recurring payments', 'Each role sees only the money it’s allowed to'],
+    tip: 'Log the fee and every expense against the show first. Split works from those numbers.',
   },
   {
-    id: 'merch', model: 'MR-5 · Merch Table', name: 'Merch', color: '#f472b6', tape: '05 sell the merch',
-    title: 'Sell at the gig. Never guess what’s left.',
-    blurb: 'Keep stock, sell from the table on show night and keep online orders in step, so the numbers match by the end of the night.',
-    points: ['Stock by item and size', 'Pack a kit, run the stall from a phone', 'Online orders from your website'],
-    tip: 'Pack a kit before the show. At the end, hand it in and the takings go straight to Finance.',
+    id: 'merch', name: 'Merch', color: '#f472b6',
+    title: 'Stock, stall sales and online orders in one place.',
+    blurb: 'Pack a kit before the show and sell from a phone at the stall. When you close the kit, Riggly lines up what sold against the money handed in, and an admin approves the takings into Finance.',
+    points: ['Stock by item and size', 'Online orders marked shipped with a tracking number'],
+    tip: 'Pack a kit before the show. When it’s handed in and approved, the takings go into Finance.',
   },
   {
-    id: 'workspaces', model: 'WS-6 · Channel Switcher', name: 'Workspaces', color: '#a78bfa', tape: '06 switch bands',
-    title: 'One app for every band you play in.',
-    blurb: 'Each band or project gets its own space with its own songs, shows, money and people. Switch channels like an amp: the whole page follows.',
-    points: ['A personal space for your own gigs', 'Invite people with a link, give each a role', 'Switch in a tap, no logging out'],
-    tip: 'On a laptop, press ⌘K (Ctrl+K) to switch workspace without leaving the page.',
+    id: 'workspaces', name: 'Workspaces', color: '#a78bfa',
+    title: 'A separate space for each band you play in.',
+    blurb: 'Every workspace has its own songs, shows, money and members, and your Personal space is visible only to you. People join with an invite link that works for 7 days.',
+    points: ['Owner, Admin and Member roles', 'Switch from the name at the top, or with ⌘K on a laptop'],
+    tip: 'On a laptop, ⌘K (Ctrl+K) switches workspace without leaving the page.',
   },
 ]
 
@@ -173,13 +173,8 @@ export function SiteHeader({ engaged, current }: { engaged?: Record<string, bool
 export function SiteFooter() {
   return (
     <footer className="relative pb-10 pt-6 text-center text-xs text-[#fff]/35">
-      {APP_NAME} · A rig for every gig · <Link href="/tutorials" className="underline hover:text-[#fff]/70">Tutorials</Link> · <Link href="/privacy" className="underline hover:text-[#fff]/70">Privacy and security</Link>
+      {APP_NAME} · <Link href="/tutorials" className="underline hover:text-[#fff]/70">Tutorials</Link> · <Link href="/privacy" className="underline hover:text-[#fff]/70">Privacy and security</Link>
       {CONTACT_EMAIL && <> · <a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-[#fff]/70">Contact</a></>}
     </footer>
   )
-}
-
-/** Dot-grid floor behind everything. */
-export function Floor() {
-  return <div className="pointer-events-none fixed inset-0 opacity-40" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #1d1d1d 1px, transparent 0)', backgroundSize: '18px 18px' }} aria-hidden />
 }

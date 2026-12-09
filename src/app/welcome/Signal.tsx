@@ -4,19 +4,19 @@
 // container, in page order, and draws a single cable from each output into the next input, plugged in at
 // both ends. Between an input and an output the cable runs behind the pedal, so it looks like it goes through.
 //
-// The signal (the lit core of the cable) follows the scroll 1:1: wherever 60% down the screen is, that's how
-// far the signal has reached. When it reaches a jack whose element has data-pedal="<id>", onArrive(id) fires
-// once, so a pedal's LED lights at the moment the signal gets there.
+// As the page scrolls, the point 60% down the screen is how far the signal has got. When it passes a jack whose
+// element has data-pedal="<id>", onArrive(id) fires once, so that pedal's LED lights as you reach it.
 //
 // On narrow screens the words for each pedal sit between one pedal and the next, so the cable runs down a
 // lane at the right-hand edge instead of crossing the text. Jacks with data-lane="true" take that route.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
-interface Jack { x: number; y: number; kind: 'in' | 'out'; pedal?: string; lane: boolean; label?: string }
-interface Layout { w: number; h: number; d: string; jacks: Jack[]; tapes: { x: number; y: number; r: number; text: string }[] }
+interface Jack { x: number; y: number; kind: 'in' | 'out'; pedal?: string; lane: boolean }
+interface Layout { w: number; h: number; d: string; jacks: Jack[] }
 
-const TAPE_ANGLES = [-4, 3, -2, 5, -5, 2, -3]
+/** How far the plug sticks out of the jack: the cable starts where the plug's boot ends. */
+const PLUG = 46
 
 function build(root: HTMLElement): Layout {
   const box = root.getBoundingClientRect()
@@ -29,42 +29,35 @@ function build(root: HTMLElement): Layout {
       kind: el.dataset.jack === 'in' ? 'in' : 'out',
       pedal: el.dataset.pedal,
       lane: narrow && el.dataset.lane === 'true',
-      label: el.dataset.label,
     }
   })
   const lane = box.width - 9
+  // The cable runs from the end of one plug to the end of the next; inside a pedal it's hidden behind it.
+  const end = (j: Jack) => ({ x: j.x, y: j.kind === 'in' ? j.y - PLUG : j.y + PLUG })
   let d = ''
-  const tapes: Layout['tapes'] = []
   jacks.forEach((j, i) => {
-    if (i === 0) { d = `M${j.x} ${j.y}`; return }
-    const a = jacks[i - 1]
-    if (j.kind === 'out') { d += ` L${j.x} ${j.y}`; return } // through the pedal, hidden behind it
-    const dy = j.y - a.y
+    const p = end(j)
+    if (i === 0) { d = `M${p.x} ${p.y}`; return }
+    const a = end(jacks[i - 1])
+    if (j.kind === 'out') { d += ` L${p.x} ${p.y}`; return }
+    const dy = p.y - a.y
     if (j.lane && dy > 200) {
       // Down the right-hand edge, past the words, then back in to the jack.
-      d += ` C${a.x} ${a.y + 70}, ${lane} ${a.y + 20}, ${lane} ${a.y + 100}`
-      d += ` L${lane} ${j.y - 100}`
-      d += ` C${lane} ${j.y - 20}, ${j.x} ${j.y - 70}, ${j.x} ${j.y}`
-      if (j.label) tapes.push({ x: a.x + (lane - a.x) * 0.45, y: a.y + 48, r: TAPE_ANGLES[i % TAPE_ANGLES.length], text: j.label })
+      d += ` C${a.x} ${a.y + 60}, ${lane} ${a.y + 10}, ${lane} ${a.y + 90}`
+      d += ` L${lane} ${p.y - 90}`
+      d += ` C${lane} ${p.y - 10}, ${p.x} ${p.y - 60}, ${p.x} ${p.y}`
     } else {
-      // A cable hangs: leave one jack straight, swing across, arrive straight into the next.
-      const k = Math.max(50, dy * 0.55)
-      d += ` C${a.x} ${a.y + k}, ${j.x} ${j.y - k}, ${j.x} ${j.y}`
-      if (j.label) {
-        // Midpoint of that curve is the average of its four control points, weighted 1:3:3:1.
-        const mx = (a.x + 3 * a.x + 3 * j.x + j.x) / 8
-        const my = (a.y + 3 * (a.y + k) + 3 * (j.y - k) + j.y) / 8
-        tapes.push({ x: mx, y: my, r: TAPE_ANGLES[i % TAPE_ANGLES.length], text: j.label })
-      }
+      // A cable leaves a plug straight, hangs, and arrives straight into the next one.
+      const k = Math.max(40, dy * 0.5)
+      d += ` C${a.x} ${a.y + k}, ${p.x} ${p.y - k}, ${p.x} ${p.y}`
     }
   })
-  return { w: box.width, h: root.scrollHeight, d, jacks, tapes }
+  return { w: box.width, h: root.scrollHeight, d, jacks }
 }
 
 export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>; onArrive: (pedal: string) => void }) {
   const [layout, setLayout] = useState<Layout | null>(null)
-  const lit = useRef<SVGPathElement>(null)
-  const glow = useRef<SVGPathElement>(null)
+  const cable = useRef<SVGPathElement>(null)
   const arrive = useRef(onArrive)
   useEffect(() => { arrive.current = onArrive })
 
@@ -83,9 +76,9 @@ export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>
     return () => { cancelAnimationFrame(frame); ro.disconnect(); window.removeEventListener('resize', relayout) }
   }, [root])
 
-  // Fill the cable as the page scrolls. Written straight onto the path, no React render per scroll.
+  // Follow the scroll and light each pedal as the signal reaches it. No React render per scroll.
   useEffect(() => {
-    const path = lit.current
+    const path = cable.current
     const el = root.current
     if (!path || !layout || !el) return
     const total = path.getTotalLength()
@@ -106,13 +99,8 @@ export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>
       let len = 0
       // Furthest point along the cable that's above the reach line (the cable only ever heads down the page).
       for (const s of samples) { if (s.y <= reach) len = s.len; else if (s.y > reach + 400) break }
-      const off = String(total - len)
-      path.style.strokeDashoffset = off
-      if (glow.current) glow.current.style.strokeDashoffset = off
       for (const s of stops) if (len >= s.len && !fired.has(s.pedal)) { fired.add(s.pedal); arrive.current(s.pedal) }
     }
-    path.style.strokeDasharray = String(total)
-    if (glow.current) glow.current.style.strokeDasharray = String(total)
     paint()
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(paint) }
     window.addEventListener('scroll', onScroll, { passive: true })
@@ -120,43 +108,52 @@ export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>
   }, [layout, root])
 
   if (!layout) return null
-  const { w, h, d, jacks, tapes } = layout
+  const { w, h, d, jacks } = layout
   return (
     <svg className="pointer-events-none absolute left-0 top-0 z-0" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
-      {/* The cable: jacket, body, a faint sheen */}
-      <path d={d} fill="none" stroke="#050505" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke="#222" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke="#fff" strokeOpacity=".07" strokeWidth="2" strokeLinecap="round" transform="translate(-1.5 -1)" />
-      {/* The signal */}
-      <path ref={glow} d={d} fill="none" stroke="var(--accent)" strokeOpacity=".22" strokeWidth="9" strokeLinecap="round" className="lp-color" />
-      <path ref={lit} d={d} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round" className="lp-color" />
-      {/* Plugs at every jack: boot, then the metal sleeve going into the socket */}
-      {jacks.map((j, i) => {
-        const up = j.kind === 'in' ? -1 : 1 // an input is entered from above, an output leaves below
-        const boot = j.kind === 'in' ? j.y - 30 : j.y + 8
-        return (
-          <g key={i}>
-            <rect x={j.x - 8} y={boot} width="16" height="22" rx="4" fill="#1b1b1b" stroke="#000" strokeWidth="1" />
-            <rect x={j.x - 8} y={boot} width="5" height="22" rx="2.5" fill="#fff" fillOpacity=".08" />
-            <rect x={j.x - 5.5} y={j.kind === 'in' ? j.y - 9 : j.y + 1} width="11" height="8" fill="url(#sig-metal)" />
-            <line x1={j.x - 8} x2={j.x + 8} y1={boot + (up < 0 ? 6 : 16)} y2={boot + (up < 0 ? 6 : 16)} stroke="#000" strokeOpacity=".6" />
-          </g>
-        )
-      })}
-      {/* Masking tape holding the cable down, labelled in marker */}
-      {tapes.map((t, i) => (
-        <g key={`t${i}`} transform={`translate(${t.x} ${t.y}) rotate(${t.r})`}>
-          <rect x={-62} y={-14} width="124" height="28" fill="#000" fillOpacity=".3" transform="translate(1 3)" />
-          <rect x={-62} y={-14} width="124" height="28" fill="#e6dfca" />
-          <rect x={-62} y={-14} width="124" height="9" fill="#fff" fillOpacity=".2" />
-          <text x="0" y="5" textAnchor="middle" fontSize="13" fontWeight="700" fontStyle="italic" fill="#1d1b16" className="font-display">{t.text}</text>
+      <defs>
+        <filter id="cab-shadow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="4" /></filter>
+        {/* Nickel plug shell: bright down the middle, dark at the edges, like a polished cylinder */}
+        <linearGradient id="cab-chrome" x1="0" x2="1">
+          <stop offset="0" stopColor="#4d4d4d" /><stop offset=".18" stopColor="#bdbdbd" /><stop offset=".38" stopColor="#ffffff" />
+          <stop offset=".55" stopColor="#d9d9d9" /><stop offset=".8" stopColor="#7a7a7a" /><stop offset="1" stopColor="#3a3a3a" />
+        </linearGradient>
+        <linearGradient id="cab-rubber" x1="0" x2="1">
+          <stop offset="0" stopColor="#050505" /><stop offset=".3" stopColor="#2c2c2c" /><stop offset=".45" stopColor="#3a3a3a" />
+          <stop offset=".7" stopColor="#151515" /><stop offset="1" stopColor="#030303" />
+        </linearGradient>
+        {/* Diamond knurling: two fine sets of grooves crossing */}
+        <pattern id="cab-knurl-a" width="1.8" height="1.8" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+          <rect width=".7" height="1.8" fill="#000" fillOpacity=".3" />
+        </pattern>
+        <pattern id="cab-knurl-b" width="1.8" height="1.8" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)">
+          <rect width=".7" height="1.8" fill="#000" fillOpacity=".3" />
+        </pattern>
+      </defs>
+
+      {/* The cable: a soft shadow on the floor, then a round rubber jacket (dark rim, body, a lit top edge) */}
+      <path d={d} fill="none" stroke="#000" strokeOpacity=".55" strokeWidth="9" strokeLinecap="round" filter="url(#cab-shadow)" transform="translate(4 8)" />
+      <path d={d} fill="none" stroke="#020202" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+      <path ref={cable} d={d} fill="none" stroke="#1d1d1d" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke="#2e2e2e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" transform="translate(-0.8 -0.8)" />
+      <path d={d} fill="none" stroke="#fff" strokeOpacity=".16" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" transform="translate(-1.6 -1.4)" />
+
+      {/* A straight 1/4" plug in every jack, drawn pointing down from the jack, flipped for inputs */}
+      {jacks.map((j, i) => (
+        <g key={i} transform={`translate(${j.x} ${j.y})${j.kind === 'in' ? ' scale(1 -1)' : ''}`}>
+          <rect x="-12" y="6" width="24" height="44" rx="6" fill="#000" fillOpacity=".5" filter="url(#cab-shadow)" transform="translate(3 6)" />
+          {/* Metal shell coming out of the jack nut, with a seam and a knurled grip */}
+          <rect x="-8" y="0" width="16" height="24" rx="2" fill="url(#cab-chrome)" />
+          <rect x="-8" y="8" width="16" height="10" fill="url(#cab-knurl-a)" />
+          <rect x="-8" y="8" width="16" height="10" fill="url(#cab-knurl-b)" />
+          <rect x="-8" y="5.5" width="16" height="1.2" fill="#000" fillOpacity=".45" />
+          <rect x="-8" y="19" width="16" height="1.2" fill="#000" fillOpacity=".45" />
+          <rect x="-8.5" y="22" width="17" height="3" rx="1.5" fill="url(#cab-chrome)" />
+          {/* Rubber strain relief, tapering into the cable, with ribs */}
+          <path d="M-7.5 25 L7.5 25 L5 46 Q0 47.5 -5 46 Z" fill="url(#cab-rubber)" />
+          {[30, 34, 38, 42].map(y => <rect key={y} x={-7 + (y - 25) * 0.11} y={y} width={14 - (y - 25) * 0.22} height="1" fill="#000" fillOpacity=".6" />)}
         </g>
       ))}
-      <defs>
-        <linearGradient id="sig-metal" x1="0" x2="1">
-          <stop offset="0" stopColor="#6b6b6b" /><stop offset=".35" stopColor="#f2f2f2" /><stop offset="1" stopColor="#7a7a7a" />
-        </linearGradient>
-      </defs>
     </svg>
   )
 }

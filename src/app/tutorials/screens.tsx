@@ -319,7 +319,7 @@ export function DayScreen() {
 export function FinanceScreen() {
   return (
     <Phone tab="Finance">
-      <Title action={<Btn>+ Add</Btn>}>Finance</Title>
+      <Title action={<Btn>+ Add entry</Btn>}>Finance</Title>
       <div className="mb-2.5 flex gap-1.5 overflow-hidden" aria-label="Money tools"><Chip on>Split</Chip><Chip>History</Chip><Chip>Reports</Chip><Chip>Recurring</Chip></div>
       <Label>Balances</Label>
       <Card className="py-1">
@@ -426,4 +426,74 @@ export function SwitcherScreen() {
       <p className="mt-3 px-1 text-[10px] leading-relaxed text-[#fff]/45">Each workspace has its own songs, shows, money and people. Your Personal space is only yours.</p>
     </Phone>
   )
+}
+
+// ── Two more forms, so every part has three screens ────────────────────────────────────────────
+
+export function AddEventScreen() {
+  return (
+    <Phone tab="Calendar">
+      <Title eyebrow="Thu 19 December">Add event</Title>
+      <div className="mb-3 grid grid-cols-2 gap-1.5"><Btn>Event</Btn><Btn ghost>Unavailable</Btn></div>
+      <Field label="What is it?" value="Rehearsal" />
+      <div className="grid grid-cols-2 gap-x-2"><Field label="From" value="19 Dec" /><Field label="To" value="19 Dec" /></div>
+      <Field label="Notes (optional)" value="Studio 9, 7 pm. Run the new set twice." />
+      <Btn className="mt-3 w-full">Add event</Btn>
+    </Phone>
+  )
+}
+
+export function AddMoneyScreen() {
+  return (
+    <Phone tab="Finance">
+      <Title eyebrow="Finance">Add money in or out</Title>
+      <p className="mb-1 text-[10px] font-semibold text-[#fff]/55">What kind?</p>
+      <div className="mb-3 grid grid-cols-2 gap-1.5"><Btn>Money in</Btn><Btn ghost>Money out</Btn></div>
+      <Field label="How much?" value="₹48,000" />
+      <Field label="Who got the money?" value="Aria" />
+      <Field label="What was it for?" value="Door money" />
+      <Field label="Is it for a show? (optional)" value="The Blue Room · Mon 16 Dec" />
+      <Btn className="mt-2 w-full">Save entry</Btn>
+    </Phone>
+  )
+}
+
+// ── Which screens go with which part of the app (the pedals and the tutorial chapters) ─────────
+
+export const SCREENS: Record<string, { node: ReactNode; caption: string }[]> = {
+  start: [
+    { node: <TodayScreen />, caption: 'Today: your next show, its setlist and your tasks.' },
+    { node: <NewWorkspaceScreen />, caption: 'A new workspace needs a name, what it’s for and a colour.' },
+    { node: <InviteScreen />, caption: 'An invite link lasts 7 days and can go straight to WhatsApp.' },
+  ],
+  setlists: [
+    { node: <SetlistsScreen />, caption: 'Every setlist, with its show, song count and length.' },
+    { node: <SetlistScreen />, caption: 'Sections you reorder by dragging; the estimated time follows.' },
+    { node: <StageScreen />, caption: 'Stage mode: one song at a time, chords in large type.' },
+  ],
+  songs: [
+    { node: <SongsScreen />, caption: 'Search by title, artist, key or tag.' },
+    { node: <SongScreen />, caption: 'A chart moved up two semitones, with the band’s notes underneath.' },
+    { node: <SongEditScreen />, caption: 'Editing a chart: drag sections, or import a PDF.' },
+  ],
+  calendar: [
+    { node: <CalendarScreen />, caption: 'The month, filtered by kind, with the chosen day below.' },
+    { node: <DayScreen />, caption: 'Tap a day to add to it, or mark yourself unavailable.' },
+    { node: <AddEventScreen />, caption: 'A rehearsal goes in as an event, with dates and notes.' },
+  ],
+  finances: [
+    { node: <FinanceScreen />, caption: 'What each person holds, and the band fund.' },
+    { node: <AddMoneyScreen />, caption: 'Each entry has an amount, a person, a reason and a show.' },
+    { node: <SplitScreen />, caption: 'Splitting a show: costs come off first, then equal shares.' },
+  ],
+  merch: [
+    { node: <KitScreen />, caption: 'Packing a kit for a show, by item and size.' },
+    { node: <StallScreen />, caption: 'At the stall, Sell updates the stock and the takings.' },
+    { node: <HandInScreen />, caption: 'Handing in: the sales, the cash, then approval into Finance.' },
+  ],
+  workspaces: [
+    { node: <SwitcherScreen />, caption: 'Your Personal space and every band you’re in.' },
+    { node: <NewWorkspaceScreen />, caption: 'Starting another band takes a name and a colour.' },
+    { node: <InviteScreen />, caption: 'Members join with a link and get a role.' },
+  ],
 }
