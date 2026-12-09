@@ -80,6 +80,39 @@ const CARDS: { rest: number; className: string; node: ReactNode; style?: React.C
     className: 'right-[32%] top-[50%] hidden w-[110px] bg-[#f9a8d4] p-3 font-display text-[13px] italic text-[#4a0d2a] sm:block',
     node: 'buy strings + 9V',
   },
+  {
+    rest: -3,
+    className: 'left-[30%] top-[-3%] hidden w-[190px] rounded-2xl bg-[#202020] px-3 py-2.5 sm:block',
+    node: (
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#dc2626] text-[13px] text-[#fff]">✆</span>
+        <div><p className="text-[12px] font-semibold text-[#f2f2f2]">Venue manager</p><p className="text-[11px] text-[#f87171]">3 missed calls</p></div>
+      </div>
+    ),
+  },
+  {
+    rest: 4,
+    className: 'bottom-[-2%] right-[30%] hidden w-[210px] rounded-md bg-[#fafafa] p-2.5 text-[#111] sm:block',
+    node: (
+      <>
+        <p className="text-[11px] font-bold">Re: Re: Fwd: tech rider (FINAL)</p>
+        <p className="mt-0.5 text-[10.5px] text-[#555]">which of these attachments is the latest one??</p>
+        <p className="mt-1.5 text-[9.5px] font-semibold text-[#2563eb]">tech_rider_v4.pdf · tech_rider_v4_new.pdf</p>
+      </>
+    ),
+  },
+  {
+    rest: -11,
+    className: 'left-[36%] top-[34%] w-[118px] bg-[#f7f5ee] px-2.5 pb-4 pt-2.5 font-mono text-[10px] text-[#333] sm:left-[27%] sm:top-[40%]',
+    style: { clipPath: 'polygon(0 0, 100% 0, 100% 92%, 90% 100%, 80% 92%, 70% 100%, 60% 92%, 50% 100%, 40% 92%, 30% 100%, 20% 92%, 10% 100%, 0 92%)' },
+    node: (
+      <>
+        <p className="text-center font-bold">VAN HIRE</p>
+        <p className="mt-1 flex justify-between"><span>1 day</span><span>₹3,000</span></p>
+        <p className="mt-1.5 font-display text-[12px] italic text-[#b91c1c]">who paid this?</p>
+      </>
+    ),
+  },
 ]
 
 interface ChaosProps {
@@ -133,7 +166,7 @@ export function Chaos({ on, onProgress }: ChaosProps) {
         throwOff(i, r.left + r.width / 2 - cx, r.top + r.height / 2 - cy, 380)
       })
     } else {
-      const delays = [0, 40, 70, 95, 115]
+      const delays = [0, 40, 70, 95, 115, 130, 145, 160]
       CARDS.forEach((c, i) => {
         const el = els.current[i]
         if (!el) return
@@ -142,7 +175,7 @@ export function Chaos({ on, onProgress }: ChaosProps) {
         pieces.current[i] = { ...rest, gone: false }
         el.animate(
           reduced() ? [{ transform: tf(rest), opacity: 0 }, { transform: tf(rest), opacity: 1 }] : [{ transform: tf(from), opacity: 0 }, { transform: tf(rest), opacity: 1 }],
-          { duration: reduced() ? 200 : 480, delay: reduced() ? 0 : delays[i], easing: EASE_OUT, fill: 'forwards' },
+          { duration: reduced() ? 200 : 480, delay: reduced() ? 0 : (delays[i] ?? 160), easing: EASE_OUT, fill: 'forwards' },
         )
       })
     }

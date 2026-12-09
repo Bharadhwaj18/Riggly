@@ -12,7 +12,9 @@ import { APP_NAME } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import { Chaos } from './Chaos'
 import { SCREENS } from '../tutorials/screens'
-import { Carousel } from './Carousel'
+import { PedalScreens } from './Carousel'
+import { Amp } from './Amp'
+import { Sorted } from './Sorted'
 import { PhoneToday } from './PhoneToday'
 import { Footswitch, GRAIN, Led, Nut, Screw } from './rig'
 import { Signal } from './Signal'
@@ -54,11 +56,12 @@ function Hero({ on, setOn }: { on: boolean; setOn: (on: boolean) => void }) {
         <span data-shown={on} aria-hidden={!on}>{APP_NAME} keeps the setlists, chord charts, calendar, money and merch for every band you play in.</span>
       </p>
 
-      <div className="lp-enter relative mt-4 h-[310px] w-full max-w-3xl sm:h-[390px]" style={enter(220, 8)}>
+      <div className="lp-enter relative mt-4 h-[360px] w-full max-w-3xl sm:h-[430px]" style={enter(220, 8)}>
         <div className="lp-app absolute inset-0 flex items-center justify-center" data-on={on} style={{ opacity: show }} aria-hidden={!on}>
           <div className="lp-color absolute h-64 w-64 rounded-full opacity-20 blur-3xl" style={{ backgroundColor: 'var(--accent)' }} />
           <PhoneToday className="relative scale-[.86] sm:scale-95" />
         </div>
+        <Sorted on={on} />
         <Chaos on={on} onProgress={onProgress} />
       </div>
 
@@ -97,7 +100,7 @@ function Hero({ on, setOn }: { on: boolean; setOn: (on: boolean) => void }) {
 }
 
 /** The space the cable crosses between one pedal and the next. */
-const Gap = ({ className = 'h-[150px] lg:h-[180px]' }: { className?: string }) => <div className={className} aria-hidden />
+const Gap = ({ className = 'h-[220px] lg:h-[260px]' }: { className?: string }) => <div className={className} aria-hidden />
 
 // ── A pedal ────────────────────────────────────────────────────────────────────────────────────
 
@@ -150,8 +153,8 @@ function Pedal({ info, index, flip, engaged }: { info: PedalInfo; index: number;
 
               {/* The display: a black bezel, the screens moving across it, a faint reflection on the glass */}
               <div className="relative rounded-[22px] bg-[#050505] p-[5px] shadow-[0_1px_0_rgba(255,255,255,.4),0_-1px_0_rgba(0,0,0,.25),inset_0_1px_2px_rgba(0,0,0,.8)]">
-                <div className="relative overflow-hidden rounded-[17px] bg-[#0c0c0c] px-2 pb-3 pt-3 shadow-[inset_0_2px_10px_rgba(0,0,0,.8)]">
-                  <Carousel slides={SCREENS[info.id]} scale={0.6} advance={advance} tone="screen" />
+                <div className="relative overflow-hidden rounded-[17px] bg-[#0c0c0c] p-3 shadow-[inset_0_2px_10px_rgba(0,0,0,.8)] sm:p-4">
+                  <PedalScreens slides={SCREENS[info.id]} color={color} advance={advance} />
                   <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,.05)_0%,rgba(255,255,255,.012)_35%,transparent_36%)]" aria-hidden />
                 </div>
               </div>
@@ -227,19 +230,10 @@ export function Landing() {
             </div>
           </section>
 
-          {/* The cable ends in a jack above the sign-up button */}
-          <Gap className="h-[110px] lg:h-[130px]" />
-          <section className="relative z-10 flex flex-col items-center pb-16 text-center" aria-labelledby="out-title">
-            <span className="relative block h-4 w-9 rounded-md bg-[#141414] shadow-[0_0_0_1.5px_#2e2e2e]" aria-hidden><Socket kind="in" /></span>
-            <h2 id="out-title" className="mt-10 font-display text-4xl font-bold tracking-[-0.03em] sm:text-6xl">Get your band on {APP_NAME}.</h2>
-            <p className="mt-4 max-w-md text-[#fff]/55">Try things in the demo band first, then make your own workspace and send everyone the invite link. It’s free while in early access.</p>
-            <Link href="/login?mode=signup" className="lp-press lp-cta mt-8 rounded-full bg-[var(--accent)] px-7 py-3.5 text-base font-extrabold text-[#0b0b0b]">Get {APP_NAME}</Link>
-            <p className="mt-4 text-xs text-[#fff]/45">It runs in the browser on any phone. Add it to your home screen and it opens like an app.</p>
-            <div className="mt-3 flex gap-4 text-sm font-semibold text-[#fff]/75">
-              <Link href="/login" className="underline-offset-4 hover:underline">Already in? Sign in</Link>
-              <Link href="/tutorials" className="underline-offset-4 hover:underline">Tutorials</Link>
-            </div>
-          </section>
+          {/* The cable ends in the amp, and the amp is the sign-up */}
+          <Gap className="h-[170px] lg:h-[200px]" />
+          <Amp on={!!engaged.amp} jack={<Socket kind="in" pedal="amp" />} />
+          <div className="h-16" />
         </div>
 
         <Signal root={main} onArrive={onArrive} />

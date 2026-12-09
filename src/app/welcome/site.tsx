@@ -35,6 +35,30 @@ export const SITE_CSS = `
 .lp-slide { transform: translateX(var(--x)) scale(.86); opacity: 0; transition: transform 800ms var(--ease-in-out), opacity 500ms ease; will-change: transform; }
 .lp-slide[data-off="side"] { opacity: .32; }
 .lp-slide[data-off="center"] { transform: translateX(var(--x)); opacity: 1; }
+/* The hero once Riggly is on: the sorted cards arrive just after the mess has gone, one after another. */
+.lp-sorted { opacity: 0; transform: translateY(10px) scale(.96); transition: opacity 200ms ease, transform 200ms var(--ease-out); }
+[data-on="true"] > .lp-sorted { opacity: 1; transform: none; transition-duration: 380ms, 520ms; transition-delay: calc(200ms + var(--i) * 70ms); }
+
+/* The amp: its pilot light and the glow through the grille come on when the signal arrives. */
+.amp-glow { opacity: 0; transition: opacity 900ms ease; }
+[data-on="true"] .amp-glow { opacity: 1; }
+.amp-jewel { background: radial-gradient(circle at 45% 40%, #7a1c1c, #2a0606); transition: background 200ms ease, box-shadow 400ms ease; }
+[data-on="true"] .amp-jewel { background: radial-gradient(circle at 45% 40%, #ffb4b4, #ff2d2d 50%, #9b0000); box-shadow: 0 0 14px 4px rgba(255,45,45,.6); }
+
+/* The sign-up button's plug pushes into its jack on hover. */
+.lp-plug { transition: transform 220ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .lp-cable-btn:hover .lp-plug { transform: translateX(6px); } }
+
+/* A pedal's display: one phone screen, without the phone, scaled to fit. Screens crossfade. */
+.lp-fit { --s: .78; width: calc(240px * var(--s)); height: calc(500px * var(--s)); }
+@media (min-width: 640px) { .lp-fit { --s: .74; } }
+.lp-fit-inner { width: 240px; height: 500px; transform: scale(var(--s)); transform-origin: 0 0; }
+.lp-fit-inner > div { width: 240px; padding: 0; background: transparent; box-shadow: none; border-radius: 0; }
+.lp-fit-inner > div > div { border-radius: 0; }
+.lp-shot { opacity: 0; transform: scale(.97); transition: opacity 450ms ease, transform 600ms var(--ease-out); }
+.lp-shot[data-on="true"] { opacity: 1; transform: none; }
+@keyframes lp-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.lp-progress { animation: lp-progress linear both; }
 .lp-dot { width: 6px; background: rgba(255,255,255,.22); transition: background-color 200ms ease, transform 200ms var(--ease-out); }
 .lp-dot[data-on="true"] { background: rgba(255,255,255,.85); transform: scale(1.35); }
 
@@ -81,6 +105,8 @@ details[open] .lp-faq-chev { transform: rotate(180deg); }
   /* Crossfade in place instead of sliding. */
   .lp-slide, .lp-slide[data-off="center"] { transform: translateX(-50%); transition: opacity 500ms ease; }
   .lp-slide[data-off="side"] { opacity: 0; }
+  .lp-shot { transform: none; }
+  .lp-sorted, [data-on="true"] > .lp-sorted { transform: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .lp-head { background: #0b0b0b; backdrop-filter: none; -webkit-backdrop-filter: none; }

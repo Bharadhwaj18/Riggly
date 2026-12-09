@@ -4,7 +4,8 @@
 // container, in page order, and draws a single cable from each output into the next input, plugged in at
 // both ends. Between an input and an output the cable runs behind the pedal, so it looks like it goes through.
 //
-// As the page scrolls, the point 60% down the screen is how far the signal has got. When it passes a jack whose
+// As the page scrolls, the point 60% down the screen is how far the signal has got, and the cable lights up
+// that far. When it passes a jack whose
 // element has data-pedal="<id>", onArrive(id) fires once, so that pedal's LED lights as you reach it.
 //
 // On narrow screens the words for each pedal sit between one pedal and the next, so the cable runs down a
@@ -31,25 +32,42 @@ function build(root: HTMLElement): Layout {
       lane: narrow && el.dataset.lane === 'true',
     }
   })
-  const lane = box.width - 9
+  const W = box.width
+  const lane = W - 9
+  const clampX = (x: number) => Math.min(W - 24, Math.max(24, x))
   // The cable runs from the end of one plug to the end of the next; inside a pedal it's hidden behind it.
   const end = (j: Jack) => ({ x: j.x, y: j.kind === 'in' ? j.y - PLUG : j.y + PLUG })
+  /** A full turn of slack: arriving at the bottom of a circle heading `dir`, round, and out the same way. */
+  const loop = (r: number, dir: number) => ` a${r} ${r} 0 1 ${dir > 0 ? 0 : 1} 0 ${-2 * r} a${r} ${r} 0 1 ${dir > 0 ? 0 : 1} 0 ${2 * r}`
   let d = ''
+  let run = 0
   jacks.forEach((j, i) => {
     const p = end(j)
     if (i === 0) { d = `M${p.x} ${p.y}`; return }
     const a = end(jacks[i - 1])
     if (j.kind === 'out') { d += ` L${p.x} ${p.y}`; return }
     const dy = p.y - a.y
+    const coil = run++ % 2 === 0
+    const dir = Math.abs(p.x - a.x) > 30 ? Math.sign(p.x - a.x) : (run % 2 ? 1 : -1)
     if (j.lane && dy > 200) {
-      // Down the right-hand edge, past the words, then back in to the jack.
-      d += ` C${a.x} ${a.y + 60}, ${lane} ${a.y + 10}, ${lane} ${a.y + 90}`
+      // Phones: a turn of slack just under the pedal, then down the right-hand edge past the words.
+      const r = 16
+      const bx = Math.min(lane - 46, a.x + 64), by = a.y + 58
+      if (coil) d += ` C${a.x} ${a.y + 40}, ${bx - 40} ${by}, ${bx} ${by}` + loop(r, 1) + ` C${bx + 30} ${by}, ${lane} ${by - 6}, ${lane} ${by + 54}`
+      else d += ` C${a.x} ${a.y + 70}, ${lane} ${a.y + 10}, ${lane} ${a.y + 100}`
       d += ` L${lane} ${p.y - 90}`
       d += ` C${lane} ${p.y - 10}, ${p.x} ${p.y - 60}, ${p.x} ${p.y}`
+    } else if (coil) {
+      // Leave the plug, swing out, make a loose loop half way, then sweep round into the next plug.
+      const r = 26
+      const bx = clampX((a.x + p.x) / 2 + dir * 30), by = a.y + dy * 0.55
+      d += ` C${a.x} ${a.y + dy * 0.45}, ${bx - dir * 150} ${by}, ${bx} ${by}` + loop(r, dir)
+      d += ` C${bx + dir * 150} ${by}, ${p.x} ${p.y - dy * 0.4}, ${p.x} ${p.y}`
     } else {
-      // A cable leaves a plug straight, hangs, and arrives straight into the next one.
-      const k = Math.max(40, dy * 0.5)
-      d += ` C${a.x} ${a.y + k}, ${p.x} ${p.y - k}, ${p.x} ${p.y}`
+      // Overshoot past the next plug and come back to it, like slack lying on the board.
+      const vx = clampX(p.x + dir * 110), vy = a.y + dy * 0.6
+      d += ` C${a.x} ${a.y + dy * 0.5}, ${vx} ${vy - dy * 0.35}, ${vx} ${vy}`
+      d += ` C${vx} ${vy + dy * 0.25}, ${p.x} ${p.y - dy * 0.3}, ${p.x} ${p.y}`
     }
   })
   return { w: box.width, h: root.scrollHeight, d, jacks }
@@ -58,6 +76,8 @@ function build(root: HTMLElement): Layout {
 export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>; onArrive: (pedal: string) => void }) {
   const [layout, setLayout] = useState<Layout | null>(null)
   const cable = useRef<SVGPathElement>(null)
+  const lit = useRef<SVGPathElement>(null)
+  const glow = useRef<SVGPathElement>(null)
   const arrive = useRef(onArrive)
   useEffect(() => { arrive.current = onArrive })
 
@@ -99,8 +119,12 @@ export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>
       let len = 0
       // Furthest point along the cable that's above the reach line (the cable only ever heads down the page).
       for (const s of samples) { if (s.y <= reach) len = s.len; else if (s.y > reach + 400) break }
+      const off = String(total - len)
+      if (lit.current) lit.current.style.strokeDashoffset = off
+      if (glow.current) glow.current.style.strokeDashoffset = off
       for (const s of stops) if (len >= s.len && !fired.has(s.pedal)) { fired.add(s.pedal); arrive.current(s.pedal) }
     }
+    for (const p of [lit.current, glow.current]) if (p) p.style.strokeDasharray = String(total)
     paint()
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(paint) }
     window.addEventListener('scroll', onScroll, { passive: true })
@@ -112,6 +136,7 @@ export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>
   return (
     <svg className="pointer-events-none absolute left-0 top-0 z-0" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
       <defs>
+        <filter id="cab-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" /></filter>
         <filter id="cab-shadow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="4" /></filter>
         {/* Nickel plug shell: bright down the middle, dark at the edges, like a polished cylinder */}
         <linearGradient id="cab-chrome" x1="0" x2="1">
@@ -137,6 +162,9 @@ export function Signal({ root, onArrive }: { root: RefObject<HTMLElement | null>
       <path ref={cable} d={d} fill="none" stroke="#1d1d1d" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
       <path d={d} fill="none" stroke="#2e2e2e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" transform="translate(-0.8 -0.8)" />
       <path d={d} fill="none" stroke="#fff" strokeOpacity=".16" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" transform="translate(-1.6 -1.4)" />
+      {/* The signal: lights the cable up as far as you've scrolled */}
+      <path ref={glow} d={d} fill="none" stroke="var(--accent)" strokeOpacity=".28" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" filter="url(#cab-glow)" style={{ strokeDasharray: 1e6, strokeDashoffset: 1e6 }} />
+      <path ref={lit} d={d} fill="none" stroke="var(--accent)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ strokeDasharray: 1e6, strokeDashoffset: 1e6 }} />
 
       {/* A straight 1/4" plug in every jack, drawn pointing down from the jack, flipped for inputs */}
       {jacks.map((j, i) => (
