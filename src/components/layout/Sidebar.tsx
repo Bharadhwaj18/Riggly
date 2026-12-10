@@ -5,13 +5,14 @@ import { clearOfflineData } from '@/lib/offline'
 import { BrandMark } from '@/components/ui/BrandMark'
 import { Wordmark } from '@/components/ui/Wordmark'
 import { usePathname, useRouter } from 'next/navigation'
-import { Music2, ListMusic, Wallet, Shirt, LogOut, CalendarDays, CalendarRange, StickyNote, ListChecks, Building2, Settings, Mic, LayoutDashboard } from 'lucide-react'
+import { Music2, ListMusic, Wallet, Shirt, LogOut, CalendarDays, CalendarRange, StickyNote, ListChecks, Building2, Settings, Mic, LayoutDashboard, UserPlus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import { ACTIVE_SETLIST_COOKIE } from '@/lib/setlist-context'
 import type { User } from '@supabase/supabase-js'
 import { NotificationBell } from './NotificationBell'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
+import { canInviteTo } from '@/lib/workspace-options'
 import type { WorkspaceOption } from '@/lib/workspace-options'
 import { ThemeIconButton } from '@/components/ui/ThemeToggle'
 import { MobileTabBar } from './MobileTabBar'
@@ -118,8 +119,17 @@ export function Sidebar({ user, pendingPaymentCount = 0, notifications = [], wor
     </nav>
   )
 
+  const current = workspaces.find(w => w.id === currentWorkspaceId)
   const switcher = workspaces.length > 0 ? (
-    <WorkspaceSwitcher workspaces={workspaces} currentId={currentWorkspaceId} />
+    <>
+      <WorkspaceSwitcher workspaces={workspaces} currentId={currentWorkspaceId} />
+      {canInviteTo(current) && (
+        <Link href="/settings/invites"
+          className="mx-3 mt-2 flex items-center justify-center gap-2 rounded-lg bg-brand-400 px-3 py-2 text-sm font-bold text-white hover:bg-brand-500">
+          <UserPlus className="h-4 w-4" /> Invite people
+        </Link>
+      )}
+    </>
   ) : null
 
   const footer = (

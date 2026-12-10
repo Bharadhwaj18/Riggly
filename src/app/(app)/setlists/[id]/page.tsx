@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { sectionGuard } from '@/lib/section-guard'
 import Link from 'next/link'
-import { ChevronLeft, Pencil, Calendar, MapPin, Link2, Play } from 'lucide-react'
+import { ChevronLeft, Pencil, UserPlus, Calendar, MapPin, Link2, Play } from 'lucide-react'
 import { getCachedSetlist, getCachedSetlistSongs, getCachedSongs, getCachedAllProfiles, getCachedUser, getCachedShow, getCachedShowTypes, getCachedSetlistSongCounts } from '@/lib/data'
 import { getWorkspaceContext } from '@/lib/workspace'
 import { canEditItem } from '@/lib/access'
@@ -113,6 +113,11 @@ export default async function SetlistPage({ params }: Props) {
           {firstSong && (
             <Button asChild>
               <Link href={`/songs/${firstSong.id}?from=/setlists/${id}&stage=1`}><Play className="h-4 w-4" /> Stage mode</Link>
+            </Button>
+          )}
+          {ctx && ctx.current.workspace.type !== 'personal' && ctx.current.role !== 'guest' && !ctx.current.accessEnded && (
+            <Button variant="secondary" asChild>
+              <Link href={`/settings/invites?share=setlists&item=${id}`}><UserPlus className="h-4 w-4" /> Share with a guest</Link>
             </Button>
           )}
           {canEdit && (

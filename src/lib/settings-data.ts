@@ -5,7 +5,7 @@ import { getWorkspaceContext } from '@/lib/workspace'
 import { getCachedAllProfilesWithCrew, getCachedProfileAvatars, getCachedUser } from '@/lib/data'
 import { normalisePermissions } from '@/lib/workspace-shared'
 import { SECTIONS, type SectionKey } from '@/lib/workspace-sections'
-import { accessUntilFrom, grantsFromRows, isAccessManager, isLimitedMember, isPastLastDay, liveGrants, scopesFrom, type AccessGrant } from '@/lib/access'
+import { roleOf, accessUntilFrom, grantsFromRows, isAccessManager, isLimitedMember, isPastLastDay, liveGrants, scopesFrom, type AccessGrant } from '@/lib/access'
 import type { InviteRow, MemberRow, ShareableItems, WorkspaceSummary } from '@/components/workspace/settings-types'
 
 /** Who is looking at Settings, and which workspace's settings they're seeing. Shared by the layout and every page. */
@@ -43,8 +43,14 @@ export const getSettingsContext = cache(async () => {
     isPersonal,
     isOwner,
     isAdmin,
-    /** Can change other members' access: owner, admins and Access managers. */
-    canManageAccess: isAdmin || (!isPersonal && !!ctx.current.accessManager && !ctx.current.accessEnded),
+    /** Can change other people's access: admins (members look after their own guests, see canManage). */
+    canManageAccess: isAdmin,
+    /** Admin, Member or Guest. */
+    myRole: roleOf(role),
+    /** Can send invite links: admins and members, not guests or people past their last day. */
+    canInvite: !isPersonal && role !== 'guest' && !ctx.current.accessEnded,
+    /** What the signed-in person can open, per feature: invites never give more. */
+    mySections: ctx.current.sections,
     /** Can open the admin panel (every workspace's features). Not the same as a workspace admin. */
     isPlatformAdmin: platformAdmin === true,
   }
@@ -55,15 +61,16 @@ export const getSettingsMembers = cache(async (): Promise<MemberRow[]> => {
   const s = await getSettingsContext()
   const supabase = await createClient()
   const [{ data: rows }, profiles, avatars, grantRows] = await Promise.all([
-    supabase.from('workspace_members').select('user_id, role, permissions, created_at').eq('workspace_id', s.workspace.id).order('created_at'),
+    supabase.from('workspace_members').select('user_id, role, permissions, created_at, invited_by').eq('workspace_id', s.workspace.id).order('created_at'),
     getCachedAllProfilesWithCrew(),
     getCachedProfileAvatars(),
-    s.canManageAccess
+    s.canInvite
       ? supabase.from('access_grants').select('user_id, section, item_id, level, until').eq('workspace_id', s.workspace.id).then(r => r.data ?? [])
       : Promise.resolve([] as { user_id: string; section: string; item_id: string; level: string; until: string | null }[]),
   ])
   // People with only a few shared items are listed for those who manage access; the band doesn't see them as members.
-  return (rows ?? []).filter(m => s.canManageAccess || m.user_id === s.userId || !isLimitedMember(m)).map(m => {
+  return (rows ?? []).filter(m => s.canManageAccess || m.user_id === s.userId || m.invited_by === s.userId || !isLimitedMember(m)).map(m => {
+    const mine = s.canManageAccess || (s.myRole === 'member' && m.role === 'guest' && m.invited_by === s.userId)
     const accessUntil = accessUntilFrom(m.permissions, m.role)
     const grants = liveGrants(grantsFromRows(grantRows.filter(g => g.user_id === m.user_id)))
     const grantCounts: Partial<Record<SectionKey, number>> = {}
@@ -75,9 +82,10 @@ export const getSettingsMembers = cache(async (): Promise<MemberRow[]> => {
       treasurer: normalisePermissions(m.permissions).treasurer === true,
       merchManager: normalisePermissions(m.permissions).merch_manager === true,
       accessManager: m.role === 'member' && isAccessManager(m.permissions, m.role),
-      sections: scopesFrom(s.canManageAccess ? m.permissions : null, m.role),
-      accessUntil: s.canManageAccess ? accessUntil : null,
-      accessEnded: s.canManageAccess && isPastLastDay(accessUntil),
+      sections: scopesFrom(mine ? m.permissions : null, m.role),
+      accessUntil: mine ? accessUntil : null,
+      accessEnded: mine && isPastLastDay(accessUntil),
+      canManage: mine && !(m.user_id === s.userId) && m.role !== 'owner',
       limited: isLimitedMember(m),
       grantCounts,
       isYou: m.user_id === s.userId,
@@ -92,9 +100,9 @@ export const getSettingsMembers = cache(async (): Promise<MemberRow[]> => {
  */
 export const getMemberAccess = cache(async (userId: string): Promise<{ member: MemberRow; grants: AccessGrant[] } | null> => {
   const s = await getSettingsContext()
-  if (!s.canManageAccess || s.isPersonal || userId === s.userId) return null
+  if (s.isPersonal || userId === s.userId) return null
   const member = (await getSettingsMembers()).find(m => m.userId === userId)
-  if (!member || member.role === 'owner' || (member.role === 'admin' && !s.isAdmin)) return null
+  if (!member || !member.canManage) return null
   if (member.role === 'admin') return { member, grants: [] }
   const supabase = await createClient()
   const { data } = await supabase.from('access_grants').select('section, item_id, level, until').eq('workspace_id', s.workspace.id).eq('user_id', userId)
@@ -104,7 +112,7 @@ export const getMemberAccess = cache(async (userId: string): Promise<{ member: M
 /** Invite links still working in the current workspace. Admins only; everyone else gets none. */
 export const getSettingsInvites = cache(async (): Promise<InviteRow[]> => {
   const s = await getSettingsContext()
-  if (!s.isAdmin || s.isPersonal) return []
+  if (!s.canInvite) return []
   const supabase = await createClient()
   const { data } = await supabase
     .from('workspace_invites')
@@ -136,7 +144,7 @@ export const getSettingsInvites = cache(async (): Promise<InviteRow[]> => {
 export const getShareableItems = cache(async (): Promise<ShareableItems> => {
   const s = await getSettingsContext()
   const empty = Object.fromEntries(SECTIONS.map(sec => [sec.key, []])) as unknown as ShareableItems
-  if (!s.canManageAccess || s.isPersonal) return empty
+  if (!s.canInvite) return empty
   const ws = s.workspace.id
   const supabase = await createClient()
   const [shows, setlists, songs, recordings, events, boards, notes, agencies, projects, budgets, kits] = await Promise.all([

@@ -1341,6 +1341,7 @@ export type Database = {
           role: string
           permissions: Json
           created_at: string
+          invited_by: string | null
         }
         Insert: {
           workspace_id: string
@@ -1348,6 +1349,7 @@ export type Database = {
           role?: string
           permissions?: Json
           created_at?: string
+          invited_by?: string | null
         }
         Update: {
           workspace_id?: string
@@ -2354,6 +2356,18 @@ export type Database = {
       join_with_invite: { Args: { p_token: string }; Returns: string }
       invite_sections: { Args: { p_token: string }; Returns: Json }
       invite_access: { Args: { p_token: string }; Returns: Json }
+      create_invite: {
+        Args: { p_ws: string; p_role: string; p_days: number; p_max: number | null; p_sections: Json; p_grants: Json; p_access_until: string | null }
+        Returns: string
+      }
+      set_member_role: {
+        Args: { p_ws: string; p_user: string; p_role: string }
+        Returns: undefined
+      }
+      remove_member: {
+        Args: { p_ws: string; p_user: string }
+        Returns: undefined
+      }
       set_member_access: {
         Args: { p_ws: string; p_user: string; p_sections: Json; p_access_until: string | null; p_grants: Json; p_access_manager?: boolean | null }
         Returns: undefined

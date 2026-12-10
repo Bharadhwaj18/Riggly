@@ -139,43 +139,49 @@ function cleanAccess(input: AccessInput): { error: string } | { sections: Record
 }
 
 export interface CreateInviteInput {
-  role: 'member' | 'admin'
+  role: 'admin' | 'member' | 'guest'
   expiresInDays: number
   maxUses: number | null
-  /** What a member joining with this link gets. Ignored for admins, who always get everything. */
+  /** What a member or guest joining with this link gets. Ignored for admins, who always get everything. */
   access?: AccessInput
 }
 
+/**
+ * An invite link. Admins invite anyone; members invite members or guests, never with more than they have
+ * themselves; guests can't invite. The database checks all of this again.
+ */
 export async function createInvite(input: CreateInviteInput): Promise<{ error?: string; token?: string }> {
-  const auth = await requireAdminContext()
-  if ('error' in auth) return { error: auth.error }
+  const ctx = await getWorkspaceContext()
+  if (!ctx) return { error: 'Not authenticated' }
+  const { workspace } = ctx.current
+  if (workspace.type === 'personal') return { error: 'This is your personal space, it has no members to manage.' }
   if (!Number.isInteger(input.expiresInDays) || input.expiresInDays < 1 || input.expiresInDays > 30) {
     return { error: 'Expiry must be between 1 and 30 days.' }
   }
   if (input.maxUses !== null && (!Number.isInteger(input.maxUses) || input.maxUses < 1)) {
     return { error: 'Max uses must be at least 1.' }
   }
-  let permissions: Record<string, unknown> = {}
+  let sections: Record<string, SectionLevel> = {}
+  let grants: unknown[] = []
+  let accessUntil: string | null = null
   if (input.role !== 'admin' && input.access) {
     const access = cleanAccess(input.access)
     if ('error' in access) return { error: access.error }
-    permissions = { sections: access.sections, grants: access.grants, ...(access.accessUntil ? { access_until: access.accessUntil } : {}) }
+    ;({ sections, grants, accessUntil } = access)
   }
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('workspace_invites')
-    .insert({
-      workspace_id: auth.workspaceId,
-      role: input.role,
-      permissions: permissions as Json,
-      max_uses: input.maxUses,
-      expires_at: new Date(Date.now() + input.expiresInDays * 86_400_000).toISOString(),
-    })
-    .select('token')
-    .single()
-  if (error) return { error: error.message }
+  const { data, error } = await supabase.rpc('create_invite', {
+    p_ws: workspace.id,
+    p_role: input.role,
+    p_days: input.expiresInDays,
+    p_max: input.maxUses,
+    p_sections: sections as Json,
+    p_grants: grants as Json,
+    p_access_until: accessUntil,
+  })
+  if (error) return { error: error.code === 'PGRST202' ? 'Run the new roles SQL in Supabase first.' : error.message }
   revalidatePath('/settings', 'layout')
-  return { token: data.token }
+  return { token: data }
 }
 
 export async function revokeInvite(inviteId: string): Promise<{ error?: string }> {
@@ -239,7 +245,7 @@ async function setMemberPermission(userId: string, key: 'treasurer' | 'merch_man
  * and (admins only) whether they're an Access manager. Owner, admins and Access managers; never the owner, an
  * admin or yourself. The database checks all of this again.
  */
-export async function setMemberAccess(userId: string, input: AccessInput & { accessManager?: boolean }): Promise<{ error?: string }> {
+export async function setMemberAccess(userId: string, input: AccessInput): Promise<{ error?: string }> {
   const ctx = await getWorkspaceContext()
   if (!ctx) return { error: 'Not authenticated' }
   const { workspace } = ctx.current
@@ -253,38 +259,31 @@ export async function setMemberAccess(userId: string, input: AccessInput & { acc
     p_sections: access.sections as Json,
     p_access_until: access.accessUntil,
     p_grants: access.grants as Json,
-    p_access_manager: input.accessManager ?? null,
   })
   if (error) return { error: error.code === 'PGRST202' ? 'Run the new access SQL in Supabase first.' : error.message }
   revalidatePath('/', 'layout')
   return {}
 }
 
-export async function setMemberRole(userId: string, role: 'admin' | 'member'): Promise<{ error?: string }> {
+/** Admin, Member or Guest. Admins only; never yourself or the band's founder. */
+export async function setMemberRole(userId: string, role: 'admin' | 'member' | 'guest'): Promise<{ error?: string }> {
   const auth = await requireAdminContext()
   if ('error' in auth) return { error: auth.error }
   const supabase = await createClient()
-  const { error } = await supabase
-    .from('workspace_members')
-    .update({ role })
-    .eq('workspace_id', auth.workspaceId)
-    .eq('user_id', userId)
-  if (error) return { error: error.message }
-  revalidatePath('/settings', 'layout')
+  const { error } = await supabase.rpc('set_member_role', { p_ws: auth.workspaceId, p_user: userId, p_role: role })
+  if (error) return { error: error.code === 'PGRST202' ? 'Run the new roles SQL in Supabase first.' : error.message }
+  revalidatePath('/', 'layout')
   return {}
 }
 
+/** Admins remove anyone; a member can remove the guests they invited. */
 export async function removeMember(userId: string): Promise<{ error?: string }> {
-  const auth = await requireAdminContext()
-  if ('error' in auth) return { error: auth.error }
-  if (userId === auth.ctx.userId) return { error: 'Use “Leave workspace” to remove yourself.' }
+  const ctx = await getWorkspaceContext()
+  if (!ctx) return { error: 'Not authenticated' }
+  if (userId === ctx.userId) return { error: 'Use “Leave” to remove yourself.' }
   const supabase = await createClient()
-  const { error } = await supabase
-    .from('workspace_members')
-    .delete()
-    .eq('workspace_id', auth.workspaceId)
-    .eq('user_id', userId)
-  if (error) return { error: error.message }
+  const { error } = await supabase.rpc('remove_member', { p_ws: ctx.current.workspace.id, p_user: userId })
+  if (error) return { error: error.code === 'PGRST202' ? 'Run the new roles SQL in Supabase first.' : error.message }
   revalidatePath('/', 'layout')
   return {}
 }
@@ -294,7 +293,7 @@ export async function leaveWorkspace(): Promise<{ error?: string }> {
   if (!ctx) return { error: 'Not authenticated' }
   const { workspace, role } = ctx.current
   if (workspace.type === 'personal') return { error: 'You can’t leave your personal space.' }
-  if (role === 'owner') return { error: 'The owner can’t leave their own workspace.' }
+  if (role === 'owner') return { error: 'The band’s founder can’t leave. Delete the band instead, or ask another admin to take over.' }
   const supabase = await createClient()
   const { error } = await supabase
     .from('workspace_members')

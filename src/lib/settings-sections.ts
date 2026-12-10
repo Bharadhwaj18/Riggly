@@ -17,6 +17,8 @@ export interface SettingsItem {
 export interface SettingsWho {
   isPersonal: boolean
   isAdmin: boolean
+  /** Admins and members can send invite links. */
+  canInvite?: boolean
   workspaceName: string
   /** Can open the admin panel. */
   isPlatformAdmin?: boolean
@@ -36,7 +38,7 @@ export function settingsItems(who: SettingsWho): SettingsItem[] {
       { key: 'general', href: '/settings/workspace', label: 'General', section: 'workspace', ...(who.isAdmin ? { hint: 'Name, logo, colour' } : { pill: 'View only' }) },
       { key: 'members', href: '/settings/members', label: 'Members', section: 'workspace', ...(who.isAdmin ? { hint: 'People and access' } : { pill: 'View only' }) },
     )
-    if (who.isAdmin) items.push({ key: 'invites', href: '/settings/invites', label: 'Invites', section: 'workspace', hint: 'Invite links' })
+    if (who.canInvite ?? who.isAdmin) items.push({ key: 'invites', href: '/settings/invites', label: 'Invites', section: 'workspace', hint: 'Invite links' })
   }
   // Money settings are for admins only, always (the owner of a personal space is its admin).
   if (who.isAdmin) items.push({ key: 'money', href: '/settings/money', label: 'Money', section: 'workspace', pill: who.isPersonal ? undefined : 'Admins' })

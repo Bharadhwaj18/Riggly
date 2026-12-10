@@ -117,7 +117,7 @@ export function AccessEditor({ value, onChange, items, today, offSections = [], 
 }
 
 /** The items shared in one feature: each with View/Edit and an optional last day, plus a search to add more. */
-function SharedItems({ section, grants, onChange, options, today, maxDay, disabled }: {
+export function SharedItems({ section, grants, onChange, options, today, maxDay, disabled }: {
   section: SectionKey
   grants: AccessGrant[]
   onChange: (next: AccessGrant[]) => void

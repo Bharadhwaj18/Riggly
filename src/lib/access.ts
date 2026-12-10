@@ -66,19 +66,65 @@ export function accessUntilFrom(permissions: unknown, role: string): string | nu
   return typeof v === 'string' && DATE.test(v) ? v : null
 }
 
-export function isAccessManager(permissions: unknown, role: string): boolean {
-  return role === 'owner' || role === 'admin' || asObject(permissions)?.access_manager === true
+/** Admins manage everyone's access (the Access manager tick is gone; members look after the guests they invited). */
+export function isAccessManager(_permissions: unknown, role: string): boolean {
+  return role === 'owner' || role === 'admin'
+}
+
+/** The three roles people see. The band's founder is stored as 'owner' but shows as Admin. */
+export type Role = 'admin' | 'member' | 'guest'
+export const roleOf = (role: string): Role => (role === 'owner' || role === 'admin' ? 'admin' : role === 'guest' ? 'guest' : 'member')
+export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', member: 'Member', guest: 'Guest' }
+export const ROLE_TEXT: Record<Role, string> = {
+  admin: 'Everything, plus inviting anyone and changing access.',
+  member: 'Part of the band. Opens what admins allow.',
+  guest: 'Only the things shared with them.',
+}
+
+/** Who you can invite: admins anyone, members members or guests, guests nobody. Null when allowed, else why not. */
+export function inviteBlockedReason(myRole: string, role: Role): string | null {
+  const me = roleOf(myRole)
+  if (me === 'guest') return 'Guests can’t invite people.'
+  if (role === 'admin' && me !== 'admin') return 'Only admins can invite admins.'
+  return null
+}
+
+const RANK: Record<SectionLevel, number> = { none: 0, items: 1, view: 2, edit: 3 }
+/** Never more than the inviter has: each feature capped at their own level. */
+export function capLevels(levels: SectionLevels, mine: SectionLevels): SectionLevels {
+  return Object.fromEntries(SECTIONS.map(s => [s.key, RANK[levels[s.key]] > RANK[mine[s.key]] ? mine[s.key] : levels[s.key]])) as SectionLevels
+}
+export const levelAllowed = (level: SectionLevel, mine: SectionLevel) => RANK[level] <= RANK[mine]
+
+/** One plain sentence about what someone can open, e.g. "Kabir can see and edit everything except Finance." */
+export function accessSentence(name: string, role: string, levels: SectionLevels, grantCount: number, until: string | null, hide: SectionKey[] = []): string {
+  const r = roleOf(role)
+  const end = until ? ` until ${formatDay(until)}` : ''
+  if (r === 'admin') return `${name} can see and change everything.`
+  if (r === 'guest') return grantCount ? `${name} can open ${grantCount} shared ${grantCount === 1 ? 'thing' : 'things'}${end}.` : `${name} can’t open anything yet. Share something below.`
+  const shown = SECTIONS.filter(s => !hide.includes(s.key))
+  const names = (l: SectionLevel) => shown.filter(s => levels[s.key] === l).map(s => s.label)
+  const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+  const edit = names('edit'), view = names('view'), hidden = [...names('none'), ...names('items')]
+  if (edit.length === shown.length) return `${name} can see and edit everything${end}.`
+  if (view.length === shown.length) return `${name} can see everything but change nothing${end}.`
+  if (!edit.length && !view.length) return `${name} can’t open anything yet${end}.`
+  if (hidden.length && hidden.length <= 3 && !view.length) return `${name} can see and edit everything except ${list(hidden)}${end}.`
+  const parts = [edit.length && `edit ${list(edit)}`, view.length && `view ${list(view)}`].filter(Boolean)
+  return `${name} can ${parts.join(' and ')}${end}.`
 }
 
 /** Section levels from stored permissions. Old Merch crew count as Merch 'items'. Past their last day: nothing. */
 export function scopesFrom(permissions: unknown, role: string, now: Date = new Date()): SectionLevels {
   const full = role === 'owner' || role === 'admin'
+  const guest = role === 'guest'
   const p = asObject(permissions)
   const stored = asObject(p?.sections) ?? {}
   const ended = !full && isPastLastDay(accessUntilFrom(permissions, role), now)
   return Object.fromEntries(SECTIONS.map(s => {
     if (full) return [s.key, 'edit']
     if (ended) return [s.key, 'none']
+    if (guest) return [s.key, stored[s.key] === 'items' ? 'items' : 'none']
     if (s.key === 'merch' && p?.merch_crew === true) return [s.key, 'items']
     const v = stored[s.key]
     return [s.key, v === 'none' || v === 'items' || v === 'view' || v === 'edit' ? v : 'edit']
@@ -91,6 +137,7 @@ export function scopesFrom(permissions: unknown, role: string, now: Date = new D
  */
 export function isLimitedMember(m: { role: string; permissions: unknown }): boolean {
   if (m.role === 'owner' || m.role === 'admin') return false
+  if (m.role === 'guest') return true
   if (asObject(m.permissions)?.merch_crew === true) return true
   const stored = asObject(asObject(m.permissions)?.sections) ?? {}
   return !SECTIONS.some(s => {
@@ -137,6 +184,8 @@ export function accessSummary(levels: SectionLevels, grantCounts: Partial<Record
 
 /** Starting points for the access editor and invite links. */
 export type AccessPreset = 'member' | 'viewer' | 'crew' | 'setlist_guest' | 'nothing'
+/** Starting points shown for members. Guests pick items instead. */
+export const MEMBER_PRESETS: { key: AccessPreset; title: string }[] = [{ key: 'member', title: 'Everything' }, { key: 'viewer', title: 'View only' }]
 
 export function presetLevels(preset: AccessPreset): SectionLevels {
   const all = (l: SectionLevel) => Object.fromEntries(SECTIONS.map(s => [s.key, l])) as SectionLevels

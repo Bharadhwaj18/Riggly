@@ -32,6 +32,8 @@ export interface MemberRow {
   /** How many items are shared with them, per feature (people who manage access only). */
   grantCounts: Partial<Record<SectionKey, number>>
   isYou: boolean
+  /** The viewer can change this person's access or remove them (admins: anyone; members: guests they invited). */
+  canManage: boolean
   /** Their profile photo, when they have one. */
   avatarUrl?: string | null
 }

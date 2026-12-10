@@ -10,7 +10,7 @@ import { istToday } from '@/lib/access'
 export default async function MemberPage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params
   const s = await getSettingsContext()
-  if (s.isPersonal || !s.canManageAccess) redirect('/settings/members')
+  if (s.isPersonal || !s.canInvite) redirect('/settings/members')
   const [access, items, groups, members] = await Promise.all([getMemberAccess(userId), getShareableItems(), getCachedWorkspaceGroups(), getSettingsMembers()])
   if (!access) notFound()
   const { member, grants } = access
@@ -32,7 +32,6 @@ export default async function MemberPage({ params }: { params: Promise<{ userId:
         member={member}
         initial={{ sections: member.sections, accessUntil: member.accessEnded ? null : member.accessUntil, grants }}
         isAdmin={s.isAdmin}
-        isOwner={s.isOwner}
         workspaceName={s.workspace.name}
         groups={groups}
         people={people}

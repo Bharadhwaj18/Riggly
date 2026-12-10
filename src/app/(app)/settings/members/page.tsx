@@ -12,7 +12,7 @@ export default async function MembersPage() {
     <>
       <SettingsHeader eyebrow={s.workspace.name} title="Members" />
       <div className="max-w-2xl">
-        <MembersSettings members={members} isAdmin={s.isAdmin} canManageAccess={s.canManageAccess}
+        <MembersSettings members={members} isAdmin={s.isAdmin} canInvite={s.canInvite}
           activeInviteCount={invites.length} groups={groups} offSections={s.workspace.offSections} />
       </div>
     </>

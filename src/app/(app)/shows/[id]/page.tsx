@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import { sectionGuard } from '@/lib/section-guard'
 import { LinkedNotes } from '@/components/notes/LinkedNotes'
 import Link from 'next/link'
-import { ChevronLeft, Pencil, MapPin, ListMusic, Wallet, Plus, Building2, User, Phone, Mail, Film, Check, Shirt } from 'lucide-react'
+import { ChevronLeft, Pencil, UserPlus, MapPin, ListMusic, Wallet, Plus, Building2, User, Phone, Mail, Film, Check, Shirt } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getCachedShow, getCachedAllProfiles, getCachedUser, getCachedEventManagementCompany, getCachedFinanceSettings } from '@/lib/data'
 import { formatMoney } from '@/lib/finance/settings'
@@ -142,6 +142,11 @@ export default async function ShowDetailPage({ params }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {ctx && ctx.current.workspace.type !== 'personal' && ctx.current.role !== 'guest' && !ctx.current.accessEnded && (
+            <Button variant="secondary" size="sm" asChild>
+              <Link href={`/settings/invites?share=shows&item=${id}`}><UserPlus className="h-4 w-4" /> Share with a guest</Link>
+            </Button>
+          )}
           {canEditShow && (
             <Button variant="secondary" size="sm" asChild>
               <Link href={`/shows/${id}/edit`}><Pencil className="h-4 w-4" /> Edit</Link>

@@ -25,9 +25,12 @@ export const isPersonal = (w: Pick<WorkspaceOption, 'type'>) => w.type === 'pers
 
 export const workspaceLabel = (w: Pick<WorkspaceOption, 'type' | 'name'>) => (w.type === 'personal' ? 'Personal' : w.name)
 
+/** Admins and members can invite people to a band; guests and personal spaces can't. */
+export const canInviteTo = (w: Pick<WorkspaceOption, 'type' | 'role'> | undefined) => !!w && w.type !== 'personal' && w.role !== 'guest'
+
 export function roleLabel(role: string) {
-  if (role === 'owner') return 'Owner'
-  if (role === 'admin') return 'Admin'
+  if (role === 'owner' || role === 'admin') return 'Admin'
+  if (role === 'guest') return 'Guest'
   return 'Member'
 }
 

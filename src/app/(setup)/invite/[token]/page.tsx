@@ -84,7 +84,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
               <p className="mt-1 text-sm text-gray-500">{invite.member_count} {invite.member_count === 1 ? 'member' : 'members'} already in</p>
             )}
             <span className="mt-4 inline-flex rounded-full bg-brand-100 px-3 py-1 text-xs font-bold text-brand-700">
-              You’ll join as {invite.invite_role === 'admin' ? 'an Admin' : 'a Member'}
+              You’ll join as {invite.invite_role === 'admin' ? 'an Admin' : invite.invite_role === 'guest' ? 'a Guest' : 'a Member'}
             </span>
             {canOpen && (
               <div className="mt-3 text-sm text-gray-600">

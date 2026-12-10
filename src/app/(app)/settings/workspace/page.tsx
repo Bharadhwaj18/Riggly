@@ -24,7 +24,7 @@ export default async function WorkspaceGeneralPage() {
     ['Name', s.workspace.name],
     ['What it’s for', s.workspace.kind],
     ['Description', s.workspace.description],
-    ['Owner', owner ?? null],
+    ['Started by', owner ?? null],
   ]
   return (
     <>
