@@ -1,4 +1,7 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { UserPlus } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
 import { NoAccess } from '@/components/layout/NoAccess'
 import { getCachedAllProfilesWithCrew, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedMerchCrewIds, getCachedMerchKit, getCachedUser } from '@/lib/data'
 import { crewPickerPeople } from '@/lib/merch-people'
@@ -55,7 +58,16 @@ export default async function MerchKitPage({ params }: { params: Promise<{ id: s
   const approver = isMerchApprover(ctx.current)
   const nameOf = (uid: string | null) => (uid === user.id ? 'You' : profiles.find(p => p.id === uid)?.display_name?.trim() || 'Member')
 
+  const canShare = ctx.current.workspace.type !== 'personal' && ctx.current.role !== 'guest' && !ctx.current.accessEnded && scope === 'full'
   return (
+    <>
+    {canShare && (
+      <div className="mb-3 flex justify-end">
+        <Button variant="secondary" size="sm" asChild>
+          <Link href={`/settings/invites?share=merch&item=${id}`}><UserPlus className="h-4 w-4" /> Share with a guest</Link>
+        </Button>
+      </div>
+    )}
     <KitView
       kit={kit}
       show={show}
@@ -76,5 +88,6 @@ export default async function MerchKitPage({ params }: { params: Promise<{ id: s
       crewPeople={approver ? crewPickerPeople(profiles.map(p => ({ id: p.id, name: nameOf(p.id) })), crewIds) : []}
       accounts={settings.features.accounts ? accounts.filter(a => !a.archived).map(a => ({ id: a.id, name: a.name })) : []}
     />
+    </>
   )
 }
