@@ -3,10 +3,8 @@
 import { useState, useEffect, useMemo, useRef, useTransition, useCallback } from 'react'
 import { ChevronUp, ChevronDown, Save, MonitorPlay, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { parseSong } from '@/lib/chords/parser'
-import { formatSongAsChordPro } from '@/lib/chords/formatter'
-import { renderBlockHtml } from '@/lib/chords/render'
-import { transposeSong, transposeKey } from '@/lib/chords/transposer'
+import { renderBlockHtml, transposeChart } from '@/lib/chords/render'
+import { transposeKey } from '@/lib/chords/transposer'
 import { chordProToDoc, docToChordPro, blockToChordPro, colorFor, SECTION_COLORS, type ChartDoc, type SectionColor } from '@/lib/chords/blocks'
 import { ensureChordSheetCss } from './chordSheetStyles'
 import { saveChordChart, saveTranspose } from '@/actions/songs'
@@ -165,7 +163,7 @@ export function ChordViewer({
   const handleSaveKey = () => {
     if (!songId) return
     const newKey = transposeKey(songKey, semitones)
-    const transposedChart = formatSongAsChordPro(transposeSong(parseSong(chart), semitones))
+    const transposedChart = transposeChart(chart, semitones)
     startSaveKey(async () => {
       const result = await saveTranspose(songId, transposedChart, newKey)
       if (result.error) {

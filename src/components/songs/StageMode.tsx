@@ -9,11 +9,9 @@ import {
 } from 'lucide-react'
 import { useFullscreen } from '@/hooks/useFullscreen'
 import { useSwipe } from '@/lib/use-swipe'
-import { parseSong } from '@/lib/chords/parser'
-import { formatSongAsChordPro } from '@/lib/chords/formatter'
-import { transposeSong, transposeKey } from '@/lib/chords/transposer'
+import { transposeKey } from '@/lib/chords/transposer'
 import { getStageChordSheetCss } from '@/lib/chords/theme'
-import { renderBlockHtml } from '@/lib/chords/render'
+import { renderBlockHtml, transposeChart } from '@/lib/chords/render'
 import { chordProToDoc, docToChordPro, blockToChordPro, colorFor, newBlockId, SECTION_COLORS, type ChartDoc } from '@/lib/chords/blocks'
 import { ChordBlocksEditor } from './ChordBlocksEditor'
 import { paginateSections, pageOf, mergeHeadingOnlySections, type MeasuredSection, type StageSlice } from '@/lib/stage-pages'
@@ -281,7 +279,7 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
   // ---- Last-minute changes -------------------------------------------------------------
 
   const saveKey = () => {
-    const chart = formatSongAsChordPro(transposeSong(parseSong(song.chord_chart), semitones))
+    const chart = transposeChart(song.chord_chart, semitones)
     startSaving(async () => {
       const res = await saveTranspose(song.id, chart, currentKey ?? null)
       if (res.error) { toast(res.error, 'error'); return }
@@ -293,7 +291,7 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
   }
 
   const openEditor = () => {
-    const chart = semitones === 0 ? song.chord_chart : formatSongAsChordPro(transposeSong(parseSong(song.chord_chart), semitones))
+    const chart = semitones === 0 ? song.chord_chart : transposeChart(song.chord_chart, semitones)
     const doc = chordProToDoc(chart)
     setDraftDoc(doc.blocks.length ? doc : { ...doc, blocks: [{ id: newBlockId(), heading: '', text: '' }] })
     setSheet('edit')

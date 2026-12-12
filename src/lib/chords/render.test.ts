@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { renderBlockHtml, renderChartHtml, transposeChordName } from './render'
+import { renderBlockHtml, renderChartHtml, transposeChordName, transposeChart } from './render'
 
 describe('transposeChordName', () => {
   it('moves chords, sharps and flats included', () => {
@@ -55,5 +55,17 @@ describe('chords marked among words', () => {
   it('go above the lyrics when written onto words', () => {
     expect(renderBlockHtml('Hello [G]Amazing [D]grace', 0)).not.toContain('inline-line')
     expect(renderBlockHtml('[G] Amazing [D] grace', 0)).not.toContain('inline-line')
+  })
+})
+
+describe('transposeChart', () => {
+  it('moves chords typed with and without brackets, the same as the screen shows them', () => {
+    const chart = 'Riff - B A E B (x4)\n\n{start_of_part: Verse}\n[G]Rain on the <span foreground="#ef4444">window</span>\nB A E B\n{end_of_part}'
+    const saved = transposeChart(chart, 2)
+    expect(renderChartHtml(saved, 0)).toBe(renderChartHtml(chart, 2))
+    expect(saved).toContain('[A]Rain on the <span foreground="#ef4444">window</span>')
+  })
+  it('leaves the chart alone at 0', () => {
+    expect(transposeChart('B A E B', 0)).toBe('B A E B')
   })
 })

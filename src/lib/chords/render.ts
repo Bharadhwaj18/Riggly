@@ -9,7 +9,7 @@ import { parseSong } from './parser'
 import { formatSong } from './formatter'
 import { transposeSong } from './transposer'
 import { parseLine, isInlineChordLine } from './line-markup'
-import { chordProToDoc, blockToChordPro, colorFor, SECTION_COLORS } from './blocks'
+import { chordProToDoc, docToChordPro, blockToChordPro, colorFor, SECTION_COLORS } from './blocks'
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -19,6 +19,17 @@ export function transposeChordName(name: string, semitones: number): string {
   if (!semitones) return name
   const chord = ChordSheetJS.Chord.parse(name.replace(/♯/g, '#').replace(/♭/g, 'b'))
   return chord ? chord.transpose(semitones).toString() : name
+}
+
+/**
+ * A whole chart moved by some semitones, for saving a new key: every [chord] is moved where it sits and
+ * everything else (sections, colours, spacing, inline chord lines) stays exactly as typed, so the saved
+ * chart looks the same as the transposed one on screen.
+ */
+export function transposeChart(chart: string, semitones: number): string {
+  if (!semitones) return chart
+  // Read it the way the screen does first, so chords typed without brackets ("B A E B") move too.
+  return docToChordPro(chordProToDoc(chart)).replace(/\[([^\]\n]+)\]/g, (_, name: string) => `[${transposeChordName(name.trim(), semitones)}]`)
 }
 
 function inlineLineHtml(line: string, semitones: number): string {
