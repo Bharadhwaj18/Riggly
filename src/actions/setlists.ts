@@ -380,3 +380,26 @@ export async function syncSetlistFromText(
   revalidatePath('/songs')
   return { songCount: finalRows.length, created, removed: removedIds.length }
 }
+
+/**
+ * Copies songs from another setlist onto the end of this one, in that setlist's order and sections.
+ * Songs already in this set are skipped. Returns how many were added.
+ */
+export async function copySongsFromSetlist(setlistId: string, fromSetlistId: string, songIds: string[]): Promise<{ error?: string; added?: number }> {
+  if (setlistId === fromSetlistId) return { error: 'Pick a different setlist.' }
+  const supabase = await createClient()
+  const [{ data: source, error: e1 }, { data: mine, error: e2 }] = await Promise.all([
+    supabase.from('setlist_songs').select('song_id, position, section').eq('setlist_id', fromSetlistId).order('position'),
+    supabase.from('setlist_songs').select('song_id, position').eq('setlist_id', setlistId),
+  ])
+  if (e1 || e2) return { error: (e1 ?? e2)!.message }
+  const have = new Set((mine ?? []).map(r => r.song_id))
+  const wanted = new Set(songIds)
+  const rows = (source ?? []).filter(r => wanted.has(r.song_id) && !have.has(r.song_id))
+  if (!rows.length) return { added: 0 }
+  let next = Math.max(-1, ...(mine ?? []).map(r => r.position)) + 1
+  const { error } = await supabase.from('setlist_songs').insert(rows.map(r => ({ setlist_id: setlistId, song_id: r.song_id, position: next++, section: r.section })))
+  if (error) return { error: error.message }
+  revalidatePath(`/setlists/${setlistId}`)
+  return { added: rows.length }
+}

@@ -43,6 +43,24 @@ export const getCachedSetlistSongCounts = cache(() =>
   inWorkspace((supabase, ws) => supabase.from('setlist_songs').select('setlist_id, song_id').eq('workspace_id', ws))
 )
 
+// Every setlist's songs in order, with each setlist's date: what song suggestions learn from.
+export const getCachedSetlistHistory = cache(async () => {
+  const [rows, sets, shows] = await Promise.all([
+    inWorkspace((supabase, ws) => supabase.from('setlist_songs').select('setlist_id, song_id, position, needs_work').eq('workspace_id', ws)),
+    inWorkspace((supabase, ws) => supabase.from('setlists').select('id, title, show_date, show_id').eq('workspace_id', ws)),
+    inWorkspace((supabase, ws) => supabase.from('shows').select('id, format').eq('workspace_id', ws)),
+  ])
+  const formatOf = new Map(shows.map(s => [s.id, s.format]))
+  return {
+    rows,
+    dates: Object.fromEntries(sets.map(d => [d.id, d.show_date])) as Record<string, string | null>,
+    /** Each setlist's show format ("College Gig"...), when it's linked to a show that has one. */
+    formats: Object.fromEntries(sets.map(d => [d.id, (d.show_id && formatOf.get(d.show_id)) || null])) as Record<string, string | null>,
+    /** Every setlist, newest first: to copy songs from. */
+    setlists: sets.map(d => ({ id: d.id, title: d.title, date: d.show_date })).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
+  }
+})
+
 // Every setlist's songs in order with the bits the Setlists list previews — counts come from the same rows.
 export const getCachedSetlistPreviewRows = cache(() =>
   inWorkspace((supabase, ws) =>

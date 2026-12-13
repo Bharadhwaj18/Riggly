@@ -2,11 +2,11 @@ import { notFound } from 'next/navigation'
 import { sectionGuard } from '@/lib/section-guard'
 import Link from 'next/link'
 import { ChevronLeft, Pencil, UserPlus, Calendar, MapPin, Link2, Play } from 'lucide-react'
-import { getCachedSetlist, getCachedSetlistSongs, getCachedSongs, getCachedAllProfiles, getCachedUser, getCachedShow, getCachedShowTypes, getCachedSetlistSongCounts } from '@/lib/data'
+import { getCachedSetlist, getCachedSetlistSongs, getCachedSongs, getCachedAllProfiles, getCachedUser, getCachedShow, getCachedSetlistSongCounts, getCachedSetlistHistory } from '@/lib/data'
 import { getWorkspaceContext } from '@/lib/workspace'
 import { canEditItem } from '@/lib/access'
-import { tagCounts } from '@/lib/song-tags'
 import { SuggestedSongs } from '@/components/setlists/SuggestedSongs'
+import { CopyFromSetlistModal } from '@/components/setlists/CopyFromSetlistModal'
 import { SetlistSongList } from '@/components/setlists/SetlistSongList'
 import { AddSongToSetlistModal } from '@/components/setlists/AddSongToSetlistModal'
 import { BulkImportModal } from '@/components/setlists/BulkImportModal'
@@ -33,15 +33,15 @@ export default async function SetlistPage({ params }: Props) {
   if (denied) return denied
   const { id } = await params
 
-  const [setlist, setlistSongs, allSongs, profiles, { data: { user } }, showTypes, usage, ctx] = await Promise.all([
+  const [setlist, setlistSongs, allSongs, profiles, { data: { user } }, usage, ctx, history] = await Promise.all([
     getCachedSetlist(id),
     getCachedSetlistSongs(id),
     getCachedSongs(),
     getCachedAllProfiles(),
     getCachedUser(),
-    getCachedShowTypes(),
     getCachedSetlistSongCounts(),
     getWorkspaceContext(),
+    getCachedSetlistHistory(),
   ])
 
   if (!setlist) notFound()
@@ -141,7 +141,14 @@ export default async function SetlistPage({ params }: Props) {
               {songCount} {songCount === 1 ? 'song' : 'songs'}
               <span className="ml-1.5 font-medium text-gray-500">· about {estimatedMinutes} min</span>
             </p>
-            {canEdit && <div className="flex gap-2">
+            {canEdit && <div className="flex flex-wrap gap-2">
+              <CopyFromSetlistModal
+                setlistId={id}
+                setlists={history.setlists}
+                rows={history.rows}
+                songTitles={Object.fromEntries(allSongs.map(s => [s.id, s.title]))}
+                currentSongIds={currentSongIds}
+              />
               <BulkImportModal
                 setlistId={id}
                 existingSongs={allSongs}
@@ -166,12 +173,14 @@ export default async function SetlistPage({ params }: Props) {
 
           {canEdit && <SuggestedSongs
             setlistId={id}
+            history={history.rows.filter(r => r.setlist_id !== id)}
+            setlistDates={history.dates}
+            estimatedMinutes={estimatedMinutes}
             songs={allSongs}
             currentSongIds={currentSongIds}
-            plays={plays}
-            showTypes={showTypes}
-            showTypeId={setlist.show_type_id}
-            knownTags={tagCounts(allSongs).map(t => t.tag)}
+            
+            setlistFormats={history.formats}
+            format={linkedShow?.format ?? null}
             section={(setlistSongs[setlistSongs.length - 1] as SetlistSongWithSong | undefined)?.section ?? null}
             canEdit={canEdit}
           />}
