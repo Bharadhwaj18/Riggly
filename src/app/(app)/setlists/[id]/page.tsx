@@ -7,6 +7,7 @@ import { getWorkspaceContext } from '@/lib/workspace'
 import { canEditItem } from '@/lib/access'
 import { SuggestedSongs } from '@/components/setlists/SuggestedSongs'
 import { CopyFromSetlistModal } from '@/components/setlists/CopyFromSetlistModal'
+import { SuggestOrderModal } from '@/components/setlists/SuggestOrderModal'
 import { SetlistSongList } from '@/components/setlists/SetlistSongList'
 import { AddSongToSetlistModal } from '@/components/setlists/AddSongToSetlistModal'
 import { BulkImportModal } from '@/components/setlists/BulkImportModal'
@@ -142,6 +143,11 @@ export default async function SetlistPage({ params }: Props) {
               <span className="ml-1.5 font-medium text-gray-500">· about {estimatedMinutes} min</span>
             </p>
             {canEdit && <div className="flex flex-wrap gap-2">
+              <SuggestOrderModal
+                setlistId={id}
+                items={setlistSongs.map(ss => ({ song: { id: ss.song_id, title: ss.song.title, song_key: ss.song.song_key ?? null, bpm: ss.song.bpm ?? null, tags: ss.song.tags ?? null }, section: ss.section ?? null }))}
+                history={history.rows.filter(r => r.setlist_id !== id)}
+              />
               <CopyFromSetlistModal
                 setlistId={id}
                 setlists={history.setlists}
