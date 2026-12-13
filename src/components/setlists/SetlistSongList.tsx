@@ -16,7 +16,7 @@ import {
   verticalListSortingStrategy,
   arrayMove,
 } from '@dnd-kit/sortable'
-import { Flag, Tag } from 'lucide-react'
+import { Flag, Search, Tag } from 'lucide-react'
 import { SortableSongRow } from './SortableSongRow'
 import { reorderSetlistSongs, removeSongFromSetlist, setSetlistSongNeedsWork } from '@/actions/setlists'
 import { useToast } from '@/components/ui/Toaster'
@@ -100,6 +100,10 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
   }
 
   const needsWorkCount = items.filter(i => i.needs_work).length
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const matches = (item: SetlistSongWithSong) =>
+    !q || [item.song.title, item.song.artist, item.song.song_key, item.section].some(v => v?.toLowerCase().includes(q))
 
   if (!items.length) {
     return (
@@ -114,27 +118,40 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
   let lastSection: string | null = null
   let songIndex = 0
 
+  // While searching, only matching songs show (numbered as in the full set), with their section headers.
   for (const item of items) {
-    const section = (item as SetlistSongWithSong & { section?: string | null }).section ?? null
+    const index = songIndex++
+    if (!matches(item)) continue
+    const section = item.section ?? null
     if (section !== lastSection) {
       if (section) {
         renderItems.push({ type: 'header', label: section })
       }
       lastSection = section
     }
-    renderItems.push({ type: 'song', item, index: songIndex++ })
+    renderItems.push({ type: 'song', item, index })
   }
+  const shown = renderItems.filter(e => e.type === 'song').length
 
   return (
     <DndContext id="setlist-song-list" sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={renderItems.flatMap(e => (e.type === 'song' ? [e.item.id] : []))} strategy={verticalListSortingStrategy}>
         {needsWorkCount > 0 && (
           <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-gray-500">
             <Flag className="h-3.5 w-3.5 fill-rose-500 text-rose-500" />
             {needsWorkCount} {needsWorkCount === 1 ? 'song needs' : 'songs need'} work in this set
           </p>
         )}
-        <div className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm">
+        <label className="relative mb-3 block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+            placeholder={`Search ${items.length} ${items.length === 1 ? 'song' : 'songs'} in this set`} aria-label="Search songs in this setlist"
+            className="min-h-10 w-full rounded-xl border border-brand-200 bg-white pl-9 pr-3 text-sm text-gray-900" />
+        </label>
+        {q && shown === 0 && (
+          <p className="rounded-2xl border-2 border-dashed border-brand-200 py-8 text-center text-sm text-gray-500">No songs in this set match &ldquo;{query.trim()}&rdquo;.</p>
+        )}
+        {shown > 0 && <div className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm">
           {renderItems.map((entry, i) => {
             if (entry.type === 'header') {
               return (
@@ -163,7 +180,7 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
               />
             )
           })}
-        </div>
+        </div>}
       </SortableContext>
     </DndContext>
   )
