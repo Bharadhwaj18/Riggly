@@ -29,7 +29,7 @@ export function SongMoreMenu({ children }: { children: ReactNode }) {
         <MoreHorizontal className="h-4 w-4" />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-1.5 flex min-w-40 flex-col gap-1 rounded-xl border border-brand-200 bg-white p-1.5 shadow-lg [&_button]:w-full [&_button]:justify-start">
+        <div className="absolute left-0 top-full z-40 sm:left-auto sm:right-0 mt-1.5 flex min-w-40 flex-col gap-1 rounded-xl border border-brand-200 bg-white p-1.5 shadow-lg [&_button]:w-full [&_button]:justify-start">
           {children}
         </div>
       )}

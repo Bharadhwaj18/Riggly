@@ -149,9 +149,11 @@ export default async function SongPage({ params, searchParams }: Props) {
             }} />
           )}
           {song.chord_chart?.trim() && <StageButton />}
-          <SongMoreMenu>
-            <SongPdfExport song={song} />
-          </SongMoreMenu>
+          {song.chord_chart?.trim() && (
+            <SongMoreMenu>
+              <SongPdfExport song={song} />
+            </SongMoreMenu>
+          )}
         </div>
       </div>
 
