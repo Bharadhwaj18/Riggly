@@ -24,14 +24,16 @@ interface Props {
 /** A song's references: each one plays right here, and its moments jump straight to that point. */
 export function SongReferences({ songId, references, canEdit, songTitle, songArtist }: Props) {
   const [editing, setEditing] = useState<PlayableReference | null>(null)
-  // The YouTube finder: open from the start for a song with no references yet, so its versions are listed already.
-  const [finding, setFinding] = useState(canEdit && references.length === 0)
-  // A song with references opens on them, so the video is right there to play. Once opened, the players
-  // stay mounted (just hidden) so something playing keeps playing when the list is folded away again.
-  const startOpen = finding || references.length > 0
-  const [open, setOpen] = useState(startOpen)
-  const [everOpened, setEverOpened] = useState(startOpen)
-  const toggle = () => { setOpen(o => !o); setEverOpened(true) }
+  // Folded away to start with, so the chart is what you see. Opening a song with no references shows
+  // the YouTube finder straight away. Once opened, the players stay mounted (just hidden) so something
+  // playing keeps playing when the list is folded away again.
+  const [finding, setFinding] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [everOpened, setEverOpened] = useState(false)
+  const toggle = () => {
+    if (!open && canEdit && references.length === 0) setFinding(true)
+    setOpen(o => !o); setEverOpened(true)
+  }
   const addMore = () => {
     // Tapping Add while the finder is showing closes it again.
     if (open && finding) { setFinding(false); return }
