@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef, useTransition, useCallback } from 'react'
-import { ChevronUp, ChevronDown, Save, MonitorPlay, Plus } from 'lucide-react'
+import { ChevronUp, ChevronDown, Save, MonitorPlay, Plus, Check, Pencil } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { renderBlockHtml, transposeChart } from '@/lib/chords/render'
 import { transposeKey } from '@/lib/chords/transposer'
@@ -9,10 +9,12 @@ import { chordProToDoc, docToChordPro, blockToChordPro, colorFor, SECTION_COLORS
 import { ensureChordSheetCss } from './chordSheetStyles'
 import { saveChordChart, saveTranspose } from '@/actions/songs'
 import { Button } from '@/components/ui/Button'
+import { cn } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toaster'
 import { StageMode, type SetlistNavSong } from './StageMode'
 import { ChordBlocksEditor } from './ChordBlocksEditor'
-import { useSongEdit, AUTOSAVE_DELAY_MS, type SaveState } from './SongEditContext'
+import { useSongEdit, SaveIndicator, AUTOSAVE_DELAY_MS, type SaveState } from './SongEditContext'
+import { newBlockId } from '@/lib/chords/blocks'
 
 const TEXT_SIZE_MIN = 11
 const TEXT_SIZE_MAX = 26
@@ -41,7 +43,10 @@ export function ChordViewer({
   const [doc, setDoc] = useState<ChartDoc>(() => chordProToDoc(chordChart))
   // The lock is the song page's (shared with the details and band notes above).
   const edit = useSongEdit()
-  const locked = edit?.locked ?? true
+  // Inline editing opens one section at a time; the old edit mode unlocks the whole chart.
+  const inline = !!edit?.inline
+  const activeSection = inline && edit?.active?.startsWith('section:') ? edit.active.slice(8) : null
+  const locked = inline ? !activeSection : (edit?.locked ?? true)
   const canEdit = !!edit?.canEdit
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [semitones, setSemitones] = useState(0)
@@ -143,7 +148,7 @@ export function ChordViewer({
     if (!locked) {
       setSemitones(0)
       setSaveState('idle')
-      if (!doc.blocks.length) setDoc(d => ({ ...d, blocks: [{ id: 'first', heading: '', text: '' }] }))
+      if (!inline && !doc.blocks.length) setDoc(d => ({ ...d, blocks: [{ id: 'first', heading: '', text: '' }] }))
     }
   }
 
@@ -195,6 +200,13 @@ export function ChordViewer({
     .filter(b => b.heading || b.html), [doc, semitones])
 
   const hasChart = !!chart.trim()
+  const renderedById = useMemo(() => new Map(renderedBlocks.map(b => [b.id, b])), [renderedBlocks])
+  /** A new empty section at the end, opened for typing. */
+  const addSection = () => {
+    const id = newBlockId()
+    setDoc(d => ({ ...d, blocks: [...d.blocks, { id, heading: '', text: '' }] }))
+    edit?.open(`section:${id}`)
+  }
 
   return (
     <>
@@ -255,7 +267,50 @@ export function ChordViewer({
         </div>
         )}
 
-        {!locked ? (
+        {inline && (doc.blocks.some(b => b.heading.trim() || b.text.trim()) || activeSection) ? (
+          <div ref={printRef ?? internalRef} className="space-y-2" style={{ '--chord-size': `${textSize}px` } as React.CSSProperties}>
+            {doc.blocks.map(block => {
+              if (block.id === activeSection) {
+                return (
+                  <div key={block.id} className="space-y-2 rounded-2xl bg-brand-50 p-2 ring-2 ring-brand-400">
+                    <ChordBlocksEditor only={block.id} blocks={doc.blocks} onChange={blocks => handleDocChange({ ...doc, blocks })}
+                      colors={doc.colors} onColorChange={handleColorChange} />
+                    <div className="flex items-center justify-between gap-3 px-1">
+                      <SaveIndicator />
+                      <Button size="sm" onClick={() => { void edit?.finish() }}><Check className="h-4 w-4" /> Done</Button>
+                    </div>
+                  </div>
+                )
+              }
+              const b = renderedById.get(block.id)
+              if (!b) return null
+              return (
+                <section
+                  key={b.id}
+                  onClick={canEdit ? () => edit?.open(`section:${b.id}`) : undefined}
+                  role={canEdit ? 'button' : undefined}
+                  tabIndex={canEdit ? 0 : undefined}
+                  onKeyDown={canEdit ? e => { if (e.key === 'Enter') edit?.open(`section:${b.id}`) } : undefined}
+                  aria-label={canEdit ? `Edit ${b.heading || 'this section'}` : undefined}
+                  className={cn('group relative rounded-xl border border-brand-200 bg-white px-4 py-2.5 sm:px-5', canEdit && 'cursor-pointer hover:border-brand-400')}
+                  style={b.color ? { borderLeftColor: b.color, borderLeftWidth: 4 } : undefined}
+                >
+                  {canEdit && <Pencil className="absolute right-3 top-2.5 h-3.5 w-3.5 text-gray-400 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-50" />}
+                  {b.heading && (
+                    <h3 className="mb-0.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-gray-500" style={b.color ? { color: b.color } : undefined}>{b.heading}</h3>
+                  )}
+                  {b.html && <div className="chord-view" dangerouslySetInnerHTML={{ __html: b.html }} />}
+                </section>
+              )
+            })}
+            {canEdit && (
+              <button type="button" onClick={addSection}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand-300 py-2.5 text-sm font-bold text-brand-600 hover:border-brand-400 hover:bg-brand-50">
+                <Plus className="h-4 w-4" /> Add section
+              </button>
+            )}
+          </div>
+        ) : !locked ? (
           <ChordBlocksEditor
             blocks={doc.blocks}
             onChange={blocks => handleDocChange({ ...doc, blocks })}
@@ -292,7 +347,7 @@ export function ChordViewer({
             <p className="font-semibold text-gray-700">No chords yet</p>
             <p className="mt-1">Write the chords and words right here, section by section.</p>
             {canEdit && songId && (
-              <Button size="sm" className="mt-4" onClick={edit?.unlock}>
+              <Button size="sm" className="mt-4" onClick={inline ? addSection : edit?.unlock}>
                 <Plus className="h-4 w-4" /> Add chords
               </Button>
             )}

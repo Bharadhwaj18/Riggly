@@ -35,6 +35,13 @@ interface SongEdit {
   /** Stage mode: opened from the page header, shown by the chord chart. */
   stageOpen: boolean
   setStageOpen: (open: boolean) => void
+  /** Edit in place: no page-wide edit mode; one part at a time ("section:<id>", "title", "key"...) is open. */
+  inline: boolean
+  active: string | null
+  /** Open one part for editing (saving whatever was open before). */
+  open: (part: string) => void
+  /** Close the open part: save what's waiting and refresh. */
+  finish: () => Promise<void>
 }
 
 const SongEditContext = createContext<SongEdit | null>(null)
@@ -52,13 +59,17 @@ interface Props {
   children: ReactNode
   /** Open straight into Stage mode (e.g. from a setlist's "Stage mode" button). */
   autoStage?: boolean
+  /** Edit one part at a time in place, instead of a page-wide edit mode. */
+  inline?: boolean
 }
 
 /**
  * The song page's edit mode. Normally everything reads as usual; after Edit, the details, band notes and
  * chord chart are all typed into in place and saved automatically, until Done. (`locked` = not editing.)
  */
-export function SongEditProvider({ songId, canEdit, initial, children, autoStage = false }: Props) {
+export function SongEditProvider({ songId, canEdit, initial, children, autoStage = false, inline = false }: Props) {
+  const [active, setActive] = useState<string | null>(null)
+  const activeRef = useRef<string | null>(null)
   const [locked, setLocked] = useState(true)
   const [stageOpen, setStageOpen] = useState(autoStage)
   const [details, setDetails] = useState(initial)
@@ -167,11 +178,36 @@ export function SongEditProvider({ songId, canEdit, initial, children, autoStage
     }
   }, [flushDetails])
 
+  const finish = useCallback(async () => {
+    activeRef.current = null
+    setActive(null)
+    setDetails(prev => (prev.title.trim() ? prev : { ...prev, title: initial.title }))
+    setDetailsError(null)
+    await Promise.all([flushDetails(), ...[...flushers.current.values()].map(f => f())])
+    router.refresh()
+  }, [flushDetails, initial.title, router])
+
+  const open = useCallback((part: string) => {
+    if (!canEdit) return
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast('You’re offline. Editing needs the internet, so you can change this once you’re back online.', 'error')
+      return
+    }
+    const prev = activeRef.current
+    if (prev && prev !== part) {
+      void flushDetails()
+      for (const f of flushers.current.values()) void f()
+    }
+    activeRef.current = part
+    setActive(part)
+  }, [canEdit, flushDetails, toast])
+
   const saveState = [detailsState, ...Object.values(partStates)].reduce<SaveState>((a, b) => (RANK[b] > RANK[a] ? b : a), 'idle')
 
   const value = useMemo<SongEdit>(() => ({
     canEdit, locked, unlock, lock, details, setDetail, detailsError, saveState, retry, reportSave, registerFlush, stageOpen, setStageOpen,
-  }), [canEdit, locked, unlock, lock, details, setDetail, detailsError, saveState, retry, reportSave, registerFlush, stageOpen])
+    inline, active, open, finish,
+  }), [canEdit, locked, unlock, lock, details, setDetail, detailsError, saveState, retry, reportSave, registerFlush, stageOpen, inline, active, open, finish])
 
   return <SongEditContext.Provider value={value}>{children}</SongEditContext.Provider>
 }
@@ -238,7 +274,7 @@ export function EditingBar() {
 /** Opens Stage mode for this song. Hidden while editing (Done first). */
 export function StageButton({ className }: { className?: string }) {
   const edit = useSongEdit()
-  if (!edit || !edit.locked) return null
+  if (!edit || !edit.locked || edit.active) return null
   return (
     <Button size="sm" variant="secondary" className={className} onClick={() => edit.setStageOpen(true)}>
       <MonitorPlay className="h-4 w-4" /> Stage mode
@@ -246,7 +282,7 @@ export function StageButton({ className }: { className?: string }) {
   )
 }
 
-function SaveIndicator() {
+export function SaveIndicator() {
   const edit = useSongEdit()
   if (!edit) return null
   const { saveState, detailsError, retry } = edit

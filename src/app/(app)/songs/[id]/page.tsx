@@ -16,7 +16,7 @@ import { Cover } from '@/components/references/Cover'
 import { ServiceMark } from '@/components/references/ServiceMark'
 import { SOURCE_NAMES } from '@/lib/song-references'
 import { ChordViewer } from '@/components/songs/ChordViewer'
-import { SongEditProvider, EditToggle, EditingBar, StageButton } from '@/components/songs/SongEditContext'
+import { SongEditProvider, StageButton } from '@/components/songs/SongEditContext'
 import { SongMoreMenu } from '@/components/songs/SongMoreMenu'
 import { SongDetails, SongNotesCard } from '@/components/songs/SongDetails'
 import { ActiveSetlistSync } from '@/components/setlists/ActiveSetlistSync'
@@ -113,6 +113,7 @@ export default async function SongPage({ params, searchParams }: Props) {
       <SongEditProvider
         songId={id}
         canEdit={canEditSongs}
+        inline
         autoStage={stage === '1'}
         initial={{
           title: song.title,
@@ -128,6 +129,8 @@ export default async function SongPage({ params, searchParams }: Props) {
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 sm:flex-1">
           <SongDetails
+            songId={id}
+            chart={song.chord_chart}
             cover={song.cover_url ? <Cover url={song.cover_url} title={song.title} size={72} /> : undefined}
             coverLink={coverFrom ? (
               <a href={coverFrom.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-800">
@@ -146,14 +149,11 @@ export default async function SongPage({ params, searchParams }: Props) {
             }} />
           )}
           {song.chord_chart?.trim() && <StageButton />}
-          <EditToggle showStatus={false} />
           <SongMoreMenu>
             <SongPdfExport song={song} />
           </SongMoreMenu>
         </div>
       </div>
-
-      <EditingBar />
 
       {/* Phone: references, then the chord chart, then the rest. Desktop: chart on the left, references heading the right column. */}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">

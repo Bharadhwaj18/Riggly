@@ -22,10 +22,12 @@ interface Props {
   colors: Record<string, SectionColor>
   /** Sets (or clears) the colour for every section of one type. */
   onColorChange: (type: string, color: SectionColor | undefined) => void
+  /** Show only this section (editing one section in place). Moving, copying and deleting still act on the whole chart. */
+  only?: string
 }
 
 /** The unlocked song chart: one card per section, typed straight into, dragged into a new order. */
-export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: Props) {
+export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange, only }: Props) {
   const listId = useId()
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -86,9 +88,9 @@ export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: P
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={blocks.map(b => b.id)} strategy={verticalListSortingStrategy}>
-          {blocks.map((block, i) => (
+          {blocks.map((block, i) => (only && block.id !== only) ? null : (
             <div key={block.id}>
-            {i > 0 && (
+            {i > 0 && !only && (
               <button
                 type="button"
                 onClick={() => insertAfter(i - 1)}
@@ -119,7 +121,7 @@ export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: P
         </SortableContext>
       </DndContext>
 
-      <button
+      {!only && <><button
         type="button"
         onClick={add}
         className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand-300 py-2.5 text-sm font-bold text-brand-600 hover:border-brand-400 hover:bg-brand-50"
@@ -131,7 +133,7 @@ export function ChordBlocksEditor({ blocks, onChange, colors, onColorChange }: P
         Chords on their own line above the words, or after a dash or colon (VERSE - F# E C#), are picked up
         by themselves and turn the chord colour. Tap into a section for the Chord, colour and highlight tools.
         Paste a whole chord sheet and it&rsquo;s split into sections at their names ([Verse 1], Chorus:…).
-      </p>
+      </p></>}
     </div>
   )
 }
