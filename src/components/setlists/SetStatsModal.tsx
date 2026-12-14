@@ -1,0 +1,92 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { BarChart3, ChevronDown } from 'lucide-react'
+import { Modal } from '@/components/ui/Modal'
+import { Button } from '@/components/ui/Button'
+import { setStats, type StatGroup, type StatSong } from '@/lib/setStats'
+import { cn } from '@/lib/utils'
+
+/** "Stats": the set by language and by category (from song tags), with charted vs not charted. */
+export function SetStatsModal({ songs }: { songs: StatSong[] }) {
+  const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'language' | 'category'>('language')
+  const st = useMemo(() => setStats(songs), [songs])
+  const groups = tab === 'language' ? st.languages : st.categories
+  const none = tab === 'language' ? st.noLanguage : st.noCategory
+
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}><BarChart3 className="h-4 w-4" /> Stats</Button>
+      <Modal open={open} onOpenChange={setOpen} title="Set stats" description="Languages and categories come from each song's tags.">
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2">
+            <Tile label="Songs" value={st.total} />
+            <Tile label="Charted" value={st.charted} />
+            <Tile label="No chart" value={st.total - st.charted} warn={st.total - st.charted > 0} />
+          </div>
+
+          <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-50 p-1">
+            {(['language', 'category'] as const).map(t => (
+              <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+                className={cn('min-h-9 rounded-lg text-sm font-bold', tab === t ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500')}>
+                {t === 'language' ? `Languages · ${st.languages.length}` : `Categories · ${st.categories.length}`}
+              </button>
+            ))}
+          </div>
+
+          <div className="max-h-[50dvh] space-y-2 overflow-y-auto">
+            {groups.map(g => <GroupRow key={g.name} group={g} total={st.total} />)}
+            {none.length > 0 && (
+              <GroupRow group={{ name: tab === 'language' ? 'No language tag' : 'No category tag', songs: none, charted: none.filter(x => x.charted).length }} total={st.total} muted />
+            )}
+            {!groups.length && !none.length && <p className="py-6 text-center text-sm text-gray-500">No songs in this set yet.</p>}
+          </div>
+        </div>
+      </Modal>
+    </>
+  )
+}
+
+function Tile({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+  return (
+    <div className="rounded-xl border border-brand-200 bg-white px-3 py-2">
+      <div className={cn('text-xl font-bold', warn ? 'text-amber-600' : 'text-gray-900')}>{value}</div>
+      <div className="text-xs font-semibold text-gray-500">{label}</div>
+    </div>
+  )
+}
+
+function GroupRow({ group, total, muted }: { group: StatGroup; total: number; muted?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const n = group.songs.length
+  const notCharted = n - group.charted
+  return (
+    <div className="rounded-xl border border-brand-200 bg-white">
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left">
+        <span className="min-w-0 flex-1">
+          <span className={cn('block text-sm font-bold', muted ? 'text-gray-500' : 'text-gray-900')}>{group.name}</span>
+          <span className="block text-xs text-gray-500">
+            {group.charted} charted{notCharted ? ` · ${notCharted} no chart` : ''}
+          </span>
+          <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-gray-100">
+            <span className="block h-full rounded-full bg-brand-400" style={{ width: `${total ? (n / total) * 100 : 0}%` }} />
+          </span>
+        </span>
+        <span className="text-lg font-bold text-gray-900">{n}</span>
+        <ChevronDown className={cn('h-4 w-4 text-gray-400 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <ul className="divide-y divide-brand-100 border-t border-brand-100">
+          {group.songs.map(s => (
+            <li key={s.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate text-gray-800">{s.title}</span>
+              {!s.charted && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">No chart</span>}
+              {s.needsWork && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">Needs work</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

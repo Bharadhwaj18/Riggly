@@ -8,6 +8,7 @@ import { canEditItem } from '@/lib/access'
 import { SuggestedSongs } from '@/components/setlists/SuggestedSongs'
 import { CopyFromSetlistModal } from '@/components/setlists/CopyFromSetlistModal'
 import { SuggestOrderModal } from '@/components/setlists/SuggestOrderModal'
+import { SetStatsModal } from '@/components/setlists/SetStatsModal'
 import { SetlistSongList } from '@/components/setlists/SetlistSongList'
 import { AddSongToSetlistModal } from '@/components/setlists/AddSongToSetlistModal'
 import { BulkImportModal } from '@/components/setlists/BulkImportModal'
@@ -142,7 +143,9 @@ export default async function SetlistPage({ params }: Props) {
               {songCount} {songCount === 1 ? 'song' : 'songs'}
               <span className="ml-1.5 font-medium text-gray-500">· about {estimatedMinutes} min</span>
             </p>
-            {canEdit && <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
+            {songCount > 0 && <SetStatsModal songs={setlistSongs.map(ss => ({ id: ss.song_id, title: ss.song.title, tags: ss.song.tags ?? null, charted: !!ss.song.chord_chart?.trim(), needsWork: !!ss.needs_work }))} />}
+            {canEdit && <>
               <SuggestOrderModal
                 setlistId={id}
                 items={setlistSongs.map(ss => ({ song: { id: ss.song_id, title: ss.song.title, song_key: ss.song.song_key ?? null, bpm: ss.song.bpm ?? null, tags: ss.song.tags ?? null }, section: ss.section ?? null }))}
@@ -167,7 +170,8 @@ export default async function SetlistPage({ params }: Props) {
                 availableSections={availableSections}
                 plays={plays}
               />
-            </div>}
+            </>}
+            </div>
           </div>
 
           {/* Drag-and-drop song list */}
