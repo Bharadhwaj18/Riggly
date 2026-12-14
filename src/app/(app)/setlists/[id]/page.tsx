@@ -144,7 +144,7 @@ export default async function SetlistPage({ params }: Props) {
               <span className="ml-1.5 font-medium text-gray-500">· about {estimatedMinutes} min</span>
             </p>
             <div className="flex flex-wrap gap-2">
-            {songCount > 0 && <SetStatsModal songs={setlistSongs.map(ss => ({ id: ss.song_id, title: ss.song.title, tags: ss.song.tags ?? null, charted: !!ss.song.chord_chart?.trim(), needsWork: !!ss.needs_work }))} />}
+            {songCount > 0 && <SetStatsModal songs={setlistSongs.map(ss => ({ id: ss.song_id, title: ss.song.title, tags: ss.song.tags ?? null, charted: !!ss.song.chord_chart?.trim(), needsWork: !!ss.needs_work, songKey: ss.song.song_key ?? null, bpm: ss.song.bpm ?? null }))} />}
             {canEdit && <>
               <SuggestOrderModal
                 setlistId={id}

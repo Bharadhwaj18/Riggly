@@ -4,21 +4,27 @@ import { useMemo, useState } from 'react'
 import { BarChart3, ChevronDown } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
-import { setStats, type StatGroup, type StatSong } from '@/lib/setStats'
+import { keyTempoStats, setStats, type StatGroup, type StatSong } from '@/lib/setStats'
 import { cn } from '@/lib/utils'
 
 /** "Stats": the set by language and by category (from song tags), with charted vs not charted. */
 export function SetStatsModal({ songs }: { songs: StatSong[] }) {
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'language' | 'category'>('language')
+  const [tab, setTab] = useState<'language' | 'category' | 'keys'>('language')
   const st = useMemo(() => setStats(songs), [songs])
+  const kt = useMemo(() => keyTempoStats(songs), [songs])
   const groups = tab === 'language' ? st.languages : st.categories
   const none = tab === 'language' ? st.noLanguage : st.noCategory
+  const TABS = [
+    ['language', `Languages · ${st.languages.length}`],
+    ['category', `Categories · ${st.categories.length}`],
+    ['keys', 'Keys & tempo'],
+  ] as const
 
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)}><BarChart3 className="h-4 w-4" /> Stats</Button>
-      <Modal open={open} onOpenChange={setOpen} title="Set stats" description="Languages and categories come from each song's tags.">
+      <Modal open={open} onOpenChange={setOpen} title="Set stats" description="Languages and categories come from each song’s tags; keys and tempo from its details.">
         <div className="space-y-3">
           <div className="grid grid-cols-3 gap-2">
             <Tile label="Songs" value={st.total} />
@@ -26,15 +32,50 @@ export function SetStatsModal({ songs }: { songs: StatSong[] }) {
             <Tile label="No chart" value={st.total - st.charted} warn={st.total - st.charted > 0} />
           </div>
 
-          <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-50 p-1">
-            {(['language', 'category'] as const).map(t => (
+          <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-50 p-1">
+            {TABS.map(([t, label]) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                className={cn('min-h-9 rounded-lg text-sm font-bold', tab === t ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500')}>
-                {t === 'language' ? `Languages · ${st.languages.length}` : `Categories · ${st.categories.length}`}
+                className={cn('min-h-9 rounded-lg px-1 text-xs font-bold sm:text-sm', tab === t ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500')}>
+                {label}
               </button>
             ))}
           </div>
 
+          {tab === 'keys' ? (
+          <div className="max-h-[50dvh] space-y-4 overflow-y-auto">
+            <div>
+              <h3 className="mb-1.5 text-xs font-extrabold uppercase tracking-[0.1em] text-gray-500">Tempo</h3>
+              {kt.avgBpm !== null && (
+                <p className="mb-2 text-sm text-gray-700">
+                  Average <b>{kt.avgBpm} BPM</b> · from {kt.minBpm} to {kt.maxBpm}
+                </p>
+              )}
+              <div className="space-y-2">
+                {kt.bands.map(b => <GroupRow key={b.name} group={{ name: b.name, songs: b.songs, charted: b.songs.filter(x => x.charted).length }} total={st.total} />)}
+                {kt.noBpm.length > 0 && <GroupRow group={{ name: 'No BPM set', songs: kt.noBpm, charted: kt.noBpm.filter(x => x.charted).length }} total={st.total} muted />}
+              </div>
+            </div>
+            <div>
+              <h3 className="mb-1.5 text-xs font-extrabold uppercase tracking-[0.1em] text-gray-500">Big key jumps · {kt.jumps.length}</h3>
+              {kt.jumps.length ? (
+                <ul className="divide-y divide-brand-100 rounded-xl border border-brand-200 bg-white">
+                  {kt.jumps.map(j => (
+                    <li key={`${j.from.id}-${j.to.id}`} className="px-3 py-2 text-sm text-gray-800">
+                      {j.from.title} <span className="font-bold text-brand-700">({j.from.songKey})</span> → {j.to.title} <span className="font-bold text-brand-700">({j.to.songKey})</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-sm text-gray-500">No big key changes between songs back to back.</p>}
+            </div>
+            <div>
+              <h3 className="mb-1.5 text-xs font-extrabold uppercase tracking-[0.1em] text-gray-500">Keys · {kt.keys.length}</h3>
+              <div className="space-y-2">
+                {kt.keys.map(g => <GroupRow key={g.name} group={g} total={st.total} />)}
+                {kt.noKey.length > 0 && <GroupRow group={{ name: 'No key set', songs: kt.noKey, charted: kt.noKey.filter(x => x.charted).length }} total={st.total} muted />}
+              </div>
+            </div>
+          </div>
+          ) : (
           <div className="max-h-[50dvh] space-y-2 overflow-y-auto">
             {groups.map(g => <GroupRow key={g.name} group={g} total={st.total} />)}
             {none.length > 0 && (
@@ -42,6 +83,7 @@ export function SetStatsModal({ songs }: { songs: StatSong[] }) {
             )}
             {!groups.length && !none.length && <p className="py-6 text-center text-sm text-gray-500">No songs in this set yet.</p>}
           </div>
+          )}
         </div>
       </Modal>
     </>
