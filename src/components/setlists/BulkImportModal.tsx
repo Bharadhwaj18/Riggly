@@ -24,8 +24,11 @@ interface Unmatched {
   parsedKey?: string
 }
 
-export function BulkImportModal({ setlistId, existingSongs, currentSongTitles }: BulkImportModalProps) {
-  const [open, setOpen] = useState(false)
+export function BulkImportModal({ setlistId, existingSongs, currentSongTitles, open: openProp, onOpenChange }: BulkImportModalProps & { open?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : ownOpen
+  const setOpen = (o: boolean) => { if (controlled) onOpenChange?.(o); else setOwnOpen(o) }
   const [text, setText] = useState('')
   const [step, setStep] = useState<'input' | 'resolve'>('input')
   const [unmatched, setUnmatched] = useState<Unmatched[]>([])
@@ -159,10 +162,12 @@ export function BulkImportModal({ setlistId, existingSongs, currentSongTitles }:
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        <Upload className="h-4 w-4" />
-        Bulk Import
-      </Button>
+      {!controlled && (
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          <Upload className="h-4 w-4" />
+          Bulk Import
+        </Button>
+      )}
 
       <Modal
         open={open}

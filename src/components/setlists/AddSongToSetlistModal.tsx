@@ -116,7 +116,7 @@ export function AddSongToSetlistModal({ setlistId, allSongs, currentSongIds, ava
   return (
     <>
       <Button data-tour="setlist-add-songs" onClick={() => setOpen(true)}>
-        <Plus className="h-4 w-4" /> Add Songs
+        <Plus className="h-4 w-4" /> Add<span className="hidden sm:inline"> Songs</span>
       </Button>
 
       <Modal open={open} onOpenChange={setOpen} title="Add Songs to Setlist" className="max-w-xl">

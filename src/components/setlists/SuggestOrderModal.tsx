@@ -17,13 +17,18 @@ interface Props {
   items: { song: SuggestSong; section: string | null }[]
   /** Other setlists' songs, to learn from. */
   history: HistoryRow[]
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /** "Suggest order": a running order from your past sets, shown with reasons, applied only on Apply. */
-export function SuggestOrderModal({ setlistId, items, history }: Props) {
+export function SuggestOrderModal({ setlistId, items, history, open: openProp, onOpenChange }: Props) {
   const router = useRouter()
   const toast = useToast()
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : ownOpen
+  const setOpen = (o: boolean) => { if (controlled) onOpenChange?.(o); else setOwnOpen(o) }
   const [pending, start] = useTransition()
   const ordered = useMemo(() => (open ? suggestOrder(items, history) : []), [open, items, history])
   const unchanged = ordered.every((o, i) => o.song.id === items[i]?.song.id)
@@ -42,9 +47,11 @@ export function SuggestOrderModal({ setlistId, items, history }: Props) {
 
   return (
     <>
-      <ReasonButton variant="secondary" blocked={blocked} onClick={() => setOpen(true)}>
-        <ArrowDownUp className="h-4 w-4" /> Suggest order
-      </ReasonButton>
+      {!controlled && (
+        <ReasonButton variant="secondary" blocked={blocked} onClick={() => setOpen(true)}>
+          <ArrowDownUp className="h-4 w-4" /> Suggest order
+        </ReasonButton>
+      )}
       <Modal open={open} onOpenChange={setOpen} title="Suggested order"
         description="Based on your past sets: your usual openers and closers, what you play after what, and key, tempo and energy flow. Songs stay in their sections.">
         <div className="space-y-3">

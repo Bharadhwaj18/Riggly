@@ -19,13 +19,19 @@ interface Props {
   rows: { setlist_id: string; song_id: string; position: number }[]
   songTitles: Record<string, string>
   currentSongIds: string[]
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /** Pick another setlist, untick anything you don't want, and its songs go onto the end of this one. */
-export function CopyFromSetlistModal({ setlistId, setlists, rows, songTitles, currentSongIds }: Props) {
+export function CopyFromSetlistModal({ setlistId, setlists, rows, songTitles, currentSongIds, open: openProp, onOpenChange }: Props) {
   const router = useRouter()
   const toast = useToast()
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  // Opened from the page's Set tools menu (controlled), or from its own button.
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : ownOpen
+  const setOpen = (o: boolean) => { if (controlled) onOpenChange?.(o); else setOwnOpen(o) }
   const [query, setQuery] = useState('')
   const [from, setFrom] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -57,7 +63,7 @@ export function CopyFromSetlistModal({ setlistId, setlists, rows, songTitles, cu
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}><Copy className="h-4 w-4" /> Copy from setlist</Button>
+      {!controlled && <Button variant="secondary" onClick={() => setOpen(true)}><Copy className="h-4 w-4" /> Copy from setlist</Button>}
       <Modal open={open} onOpenChange={close} title={source ? source.title : 'Copy songs from a setlist'}
         description={source ? 'Untick anything you don’t want. They go on the end of this set.' : 'Pick the setlist to copy from.'}>
         {!source ? (

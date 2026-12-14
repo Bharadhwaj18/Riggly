@@ -108,7 +108,7 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
   if (!items.length) {
     return (
       <div className="rounded-2xl border-2 border-dashed border-brand-200 py-12 text-center text-sm text-gray-500">
-        {readOnly ? 'No songs in this setlist yet.' : <>No songs added yet. Use &ldquo;Bulk Import&rdquo; or &ldquo;Add Songs&rdquo; to build your setlist.</>}
+        {readOnly ? 'No songs in this setlist yet.' : <>No songs added yet. Tap &ldquo;Add Songs&rdquo;, or &ldquo;⋯&rdquo; to bulk import or copy from another setlist.</>}
       </div>
     )
   }
