@@ -4,6 +4,7 @@ import { Plus, CalendarDays } from 'lucide-react'
 import { getCachedPersonalShows, getCachedShows, getCachedShowTransactions, getCachedSetlistsByShow, getCachedEventManagementCompanies, getCachedFinanceSettings } from '@/lib/data'
 import { formatMoney } from '@/lib/finance/settings'
 import { todayISO, isUpcoming, canonicalCity } from '@/lib/shows'
+import { didntHappen } from '@/types/shows'
 import { Button } from '@/components/ui/Button'
 import { ShowSearchList } from '@/components/shows/ShowSearchList'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -52,12 +53,14 @@ export default async function ShowsPage({ searchParams }: { searchParams: Promis
   // Dashboard stats — "played" means already happened (or undated legacy
   // entries), same rule as the Upcoming Shows split: nothing booked for the
   // future counts as something the band has actually played yet.
-  const played = shows.filter(s => !isUpcoming(s.show_date, today))
+  // Stats count real shows only: enquiries that didn't happen are left out.
+  const live = shows.filter(s => !didntHappen(s))
+  const played = live.filter(s => !isUpcoming(s.show_date, today))
   const totalRevenue = played.reduce((sum, s) => sum + (netByShow[s.id] ?? 0), 0)
   const thisYear = today.slice(0, 4)
   const playedThisYear = played.filter(s => s.show_date?.startsWith(thisYear)).length
   const waitingToSplit = played.filter(s => !s.split_at && (netByShow[s.id] ?? 0) > 0).length
-  const upcomingCount = shows.length - played.length
+  const upcomingCount = live.length - played.length
 
   const formatCounts: Record<string, number> = {}
   const formatRevenue: Record<string, number> = {}

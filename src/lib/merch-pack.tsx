@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { didntHappen } from '@/types/shows'
 import { NoAccess } from '@/components/layout/NoAccess'
 import { KitForm, type PackRow } from '@/components/merch/KitForm'
 import { getCachedAllProfilesWithCrew, getCachedMerch, getCachedMerchCrewIds, getCachedShows, getCachedUser } from '@/lib/data'
@@ -44,7 +45,7 @@ export async function PackKitPage({ kitId, showId }: { kitId: string | null; sho
 
   // Shows that don't have a kit yet (plus this kit's own show).
   const usedShows = new Set(merch.kits.filter(k => k.id !== kitId).map(k => k.show_id))
-  const showOptions = shows.filter(s => !usedShows.has(s.id)).map(s => ({ id: s.id, title: s.title, show_date: s.show_date, venue: s.venue }))
+  const showOptions = shows.filter(s => !usedShows.has(s.id) && !didntHappen(s)).map(s => ({ id: s.id, title: s.title, show_date: s.show_date, venue: s.venue }))
 
   return (
     <KitForm

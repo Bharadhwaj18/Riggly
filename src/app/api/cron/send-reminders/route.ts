@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { DIDNT_HAPPEN } from '@/types/shows'
 import { createServiceClient } from '@/lib/supabase/service'
 import { isOutsiderRow } from '@/lib/merch-crew'
 import { sendPushToProfile } from '@/lib/push'
@@ -73,6 +74,8 @@ export async function GET(request: NextRequest) {
     .from('shows')
     .select('id, title, show_date, venue, workspace_id')
     .in('show_date', [today, addDaysISO(today, 3)])
+    // No reminders for an enquiry that didn't happen.
+    .or(`booking_status.is.null,booking_status.neq."${DIDNT_HAPPEN}"`)
   if (showsErr) return NextResponse.json({ error: showsErr.message }, { status: 500 })
   const upcomingShows = (showRows ?? []).filter((s): s is typeof s & { workspace_id: string } => !!s.workspace_id && !demoIds.has(s.workspace_id))
 

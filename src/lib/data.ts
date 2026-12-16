@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { didntHappen } from '@/types/shows'
 import { isOutsiderRow } from '@/lib/merch-crew'
 import { createClient } from '@/lib/supabase/server'
 import { getWorkspaceContext } from '@/lib/workspace'
@@ -357,9 +358,9 @@ export const getCachedPersonalShows = cache(async (): Promise<PersonalShow[]> =>
   const open = withoutDemos(ctx.memberships, ctx.current.workspace.id).filter(m => m.sections.shows !== 'none')
   if (open.length === 0) return []
   const supabase = await createClient()
-  const { data } = await supabase.from('shows').select('id, title, show_date, venue, workspace_id').in('workspace_id', open.map(m => m.workspace.id))
+  const { data } = await supabase.from('shows').select('id, title, show_date, venue, workspace_id, booking_status').in('workspace_id', open.map(m => m.workspace.id))
   const wsName = new Map(open.map(m => [m.workspace.id, workspaceTitle(m)]))
-  return (data ?? []).flatMap(s => s.workspace_id ? [{ id: s.id, title: s.title, date: s.show_date, venue: s.venue, workspaceId: s.workspace_id, workspaceName: wsName.get(s.workspace_id) ?? '' }] : [])
+  return (data ?? []).filter(s => !didntHappen(s)).flatMap(s => s.workspace_id ? [{ id: s.id, title: s.title, date: s.show_date, venue: s.venue, workspaceId: s.workspace_id, workspaceName: wsName.get(s.workspace_id) ?? '' }] : [])
 })
 
 export interface PersonalNote { id: string; title: string; dueDate: string | null; workspaceId: string; workspaceName: string }

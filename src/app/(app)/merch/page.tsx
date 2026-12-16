@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { didntHappen } from '@/types/shows'
 import { NoAccess } from '@/components/layout/NoAccess'
 import { getCachedAllProfilesWithCrew, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedMerch, getCachedMerchCrewIds, getCachedMyKits, getCachedShows, getCachedUser } from '@/lib/data'
 import { getWorkspaceContext, isMerchApprover, merchScopeOf } from '@/lib/workspace'
@@ -26,7 +27,7 @@ export default async function MerchPage() {
       sales={merch.sales}
       kits={merch.kits}
       kitLines={merch.kitLines}
-      shows={shows.map(s => ({ id: s.id, title: s.title, show_date: s.show_date, venue: s.venue }))}
+      shows={shows.filter(s => !didntHappen(s)).map(s => ({ id: s.id, title: s.title, show_date: s.show_date, venue: s.venue }))}
       members={profiles.map(p => ({ id: p.id, name: p.id === user?.id ? 'You' : (p.display_name?.trim() || 'Member'), crew: crewIds.includes(p.id) }))}
       accounts={settings.features.accounts ? accounts.filter(a => !a.archived).map(a => ({ id: a.id, name: a.name })) : []}
       canEdit={ctx.current.sections.merch === 'edit'}

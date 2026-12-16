@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Button } from '@/components/ui/Button'
 import { BarList, ShowsDashboard, type ShowsInsights } from './ShowsDashboard'
 import type { Show } from '@/types'
+import { didntHappen } from '@/types/shows'
 import { Select } from '@/components/ui/Select'
 
 interface ShowSearchListProps {
@@ -33,7 +34,7 @@ interface ShowSearchListProps {
   canEditShows?: boolean
 }
 
-type Tab = 'upcoming' | 'played' | 'insights'
+type Tab = 'upcoming' | 'played' | 'lost' | 'insights'
 
 
 
@@ -136,8 +137,11 @@ export function ShowSearchList({ shows, netByShow, setlistByShow, today, eventMa
       agencyOf(s)?.toLowerCase().includes(q) ||
       setlistByShow[s.id]?.title.toLowerCase().includes(q))
 
-  const upcoming = shows.filter(s => isUpcoming(s.show_date, today)).sort((a, b) => a.show_date!.localeCompare(b.show_date!))
-  const played = shows.filter(s => !isUpcoming(s.show_date, today))
+  // Enquiries that didn't happen sit in their own tab, out of Upcoming and Played.
+  const lost = shows.filter(didntHappen)
+  const live = shows.filter(s => !didntHappen(s))
+  const upcoming = live.filter(s => isUpcoming(s.show_date, today)).sort((a, b) => a.show_date!.localeCompare(b.show_date!))
+  const played = live.filter(s => !isUpcoming(s.show_date, today))
   const formats = [...new Set(shows.map(s => s.format).filter((f): f is string => !!f))].sort()
 
   // Searching surfaces matches from every group in one flat list, whichever tab you were on.
@@ -145,6 +149,7 @@ export function ShowSearchList({ shows, netByShow, setlistByShow, today, eventMa
   const flat = searching ? shows.filter(matches) : []
   const upcomingShown = upcoming.filter(matches)
   const playedShown = played.filter(matches)
+  const lostShown = lost.filter(matches)
   const firstUpcomingId = upcoming[0]?.id
 
   const row = (s: Show, mode: 'upcoming' | 'played') => (
@@ -174,6 +179,7 @@ export function ShowSearchList({ shows, netByShow, setlistByShow, today, eventMa
         tabs={[
           { value: 'upcoming', label: 'Upcoming', count: upcoming.length },
           { value: 'played', label: 'Played', count: played.length },
+          ...(lost.length ? [{ value: 'lost' as const, label: 'Didn’t happen', count: lost.length }] : []),
           { value: 'insights', label: 'Insights' },
         ]}
       />
@@ -212,6 +218,15 @@ export function ShowSearchList({ shows, netByShow, setlistByShow, today, eventMa
           <p className="py-12 text-center text-sm text-gray-400">No shows matching &quot;{query}&quot;</p>
         ) : (
           <div className="space-y-2">{flat.map(s => row(s, isUpcoming(s.show_date, today) ? 'upcoming' : 'played'))}</div>
+        )
+      ) : tab === 'lost' ? (
+        lostShown.length === 0 ? (
+          <p className="py-12 text-center text-sm text-gray-400">Nothing here</p>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-xs text-gray-500">Enquiries that didn’t become shows. Kept for the record; change the status to bring one back.</p>
+            {lostShown.map(s => row(s, isUpcoming(s.show_date, today) ? 'upcoming' : 'played'))}
+          </div>
         )
       ) : tab === 'upcoming' ? (
         <div className="grid gap-6 lg:h-[calc(100vh-14rem)] lg:grid-cols-[minmax(0,1fr)_280px]">

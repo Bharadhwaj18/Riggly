@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { didntHappen } from '@/types/shows'
 import { sectionGuard } from '@/lib/section-guard'
 import { redirect } from 'next/navigation'
 import { ChevronLeft, Plus } from 'lucide-react'
@@ -34,6 +35,7 @@ export default async function NewSetlistPage({ searchParams }: Props) {
     // — skip it so the next upcoming show without one takes its place.
     const showIdsWithSetlist = new Set(setlistsByShow.map(s => s.show_id))
     const upcoming = shows
+      .filter(s => !didntHappen(s))
       .filter(s => isUpcoming(s.show_date, today) && !showIdsWithSetlist.has(s.id))
       .sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? ''))
 

@@ -7,7 +7,7 @@ import { requireWorkspaceId } from '@/lib/workspace'
 import { sendNotificationToAll } from '@/actions/notifications'
 import { formatDateDMY } from '@/lib/dates'
 import type { ShowFormData } from '@/lib/validators'
-import { BOOKING_STATUSES } from '@/types/shows'
+import { ALL_SHOW_STATUSES } from '@/types/shows'
 
 // Only confirmed-or-later shows count as booked; everything before that is still an enquiry.
 const BOOKED_STATUSES = ['Confirmed', 'Advance Received', 'Completed']
@@ -132,7 +132,7 @@ export async function deleteShow(id: string): Promise<{ error?: string }> {
 
 /** Moves a show to another booking status from the show page or list, without opening the edit form. */
 export async function setShowStatus(id: string, status: string | null): Promise<{ error?: string }> {
-  if (status !== null && !(BOOKING_STATUSES as readonly string[]).includes(status)) return { error: 'That isn’t a show status.' }
+  if (status !== null && !ALL_SHOW_STATUSES.includes(status)) return { error: 'That isn’t a show status.' }
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }

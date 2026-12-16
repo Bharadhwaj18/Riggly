@@ -14,7 +14,7 @@ import { asVisibility, type Visibility } from '@/lib/visibility'
 import { computeTds } from '@/lib/finance/tds'
 import type { ShowFormData } from '@/lib/validators'
 import type { Show, EventManagement } from '@/types'
-import { BOOKING_STATUSES, SHOW_FORMATS } from '@/types/shows'
+import { ALL_SHOW_STATUSES, SHOW_FORMATS } from '@/types/shows'
 import { AgencyPicker, type AgencyChoice } from '@/components/shows/AgencyPicker'
 
 interface ShowFormProps {
@@ -186,7 +186,7 @@ export function ShowForm({ show, eventManagementCompanies = [], onSubmit, initia
         <div>
           <Label>Status</Label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {BOOKING_STATUSES.map(st => (
+            {ALL_SHOW_STATUSES.map(st => (
               <Chip key={st} active={fields.booking_status === st} onClick={() => set('booking_status', fields.booking_status === st ? '' : st)}>{st}</Chip>
             ))}
           </div>

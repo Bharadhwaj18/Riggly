@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { didntHappen } from '@/types/shows'
 import { sectionGuard } from '@/lib/section-guard'
 import { getCachedShows, getCachedTaskData, getCachedUnavailability, getCachedCalendarEvents, getCachedAllProfiles, getCachedUser, getCachedExternalCalendar, getCachedAllCalendars } from '@/lib/data'
 import { getWorkspaceContext } from '@/lib/workspace'
@@ -46,7 +47,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     return (
       <div className="max-w-5xl">
         <CalendarMonthView
-          shows={data.shows}
+          shows={data.shows.filter(s => !didntHappen(s))}
           tasks={data.tasks}
           // Personal is for shows, tasks and events; who's away is a workspace matter.
           unavailability={inPersonal ? [] : data.unavailability}
@@ -80,7 +81,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   return (
     <div className="max-w-5xl">
       <CalendarMonthView
-        shows={shows}
+        shows={shows.filter(s => !didntHappen(s))}
         tasks={tasks}
         boards={taskData.boards.map(b => ({ id: b.id, name: b.name }))}
         unavailability={unavailability}

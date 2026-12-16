@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { didntHappen } from '@/types/shows'
 import { redirect } from 'next/navigation'
 import { AccessEnded } from '@/components/layout/AccessEnded'
 import { ArrowRight, CalendarDays, ListMusic, Music2, Plus } from 'lucide-react'
@@ -84,6 +85,7 @@ export default async function TodayPage() {
   const firstName = profiles.find(p => p.id === user?.id)?.display_name?.trim().split(/\s+/)[0] ?? ''
 
   const upcoming = shows
+    .filter(s => !didntHappen(s))
     .filter(s => s.show_date && s.show_date >= today)
     .sort((a, b) => a.show_date!.localeCompare(b.show_date!))
   // Everything coming up, shows and calendar events together, soonest first. An event that started earlier and is

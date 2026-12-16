@@ -6,11 +6,11 @@ import { ArrowRight, Check, ChevronDown } from 'lucide-react'
 import { setShowStatus } from '@/actions/shows'
 import { useToast } from '@/components/ui/Toaster'
 import { cn } from '@/lib/utils'
-import { BOOKING_STATUSES } from '@/types/shows'
+import { BOOKING_STATUSES, DIDNT_HAPPEN } from '@/types/shows'
 
 const BOOKED = ['Confirmed', 'Advance Received', 'Completed']
 const tone = (s: string | null) =>
-  !s ? 'border border-dashed border-gray-300 text-gray-500' : BOOKED.includes(s) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+  !s ? 'border border-dashed border-gray-300 text-gray-500' : s === DIDNT_HAPPEN ? 'bg-gray-100 text-gray-600' : BOOKED.includes(s) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
 
 /** The status after this one, for the one-tap "Move to …" button. Null at the end. */
 export const nextStatus = (s: string | null): string | null => {
@@ -57,7 +57,7 @@ export function ShowStatusMenu({ showId, status, canEdit, showNext = false, clas
     startTransition(async () => {
       const res = await setShowStatus(showId, to)
       if (res.error) { setCurrent(before); toast(res.error, 'error'); return }
-      toast(to ? `Moved to ${to}` : 'Status cleared', 'success')
+      toast(to === DIDNT_HAPPEN ? 'Kept under “Didn’t happen” on Shows' : to ? `Moved to ${to}` : 'Status cleared', 'success')
       router.refresh()
     })
   }
@@ -100,6 +100,12 @@ export function ShowStatusMenu({ showId, status, canEdit, showNext = false, clas
               {current === s && <Check className="h-4 w-4 text-brand-600" />}
             </button>
           ))}
+          <button type="button" role="menuitemradio" aria-checked={current === DIDNT_HAPPEN} onClick={e => { stop(e); change(DIDNT_HAPPEN) }}
+            className="flex w-full items-center gap-2 border-t border-brand-100 px-3 py-2.5 text-left text-sm text-gray-900 hover:bg-brand-50">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-gray-400" />
+            <span className="flex-1">{DIDNT_HAPPEN}</span>
+            {current === DIDNT_HAPPEN && <Check className="h-4 w-4 text-brand-600" />}
+          </button>
           {current && (
             <button type="button" role="menuitem" onClick={e => { stop(e); change(null) }}
               className="flex w-full items-center gap-2 border-t border-brand-100 px-3 py-2.5 text-left text-xs font-semibold text-gray-500 hover:bg-brand-50">

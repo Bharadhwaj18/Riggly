@@ -13,6 +13,13 @@ export type ShowUpdate = Partial<ShowInsert>
 export const BOOKING_STATUSES = ['Inquiry', 'Quotation Shared', 'Confirmed', 'Advance Received', 'Completed'] as const
 export type BookingStatus = typeof BOOKING_STATUSES[number]
 
+// An enquiry that never became a show. Kept (with its date, venue, contact, quote and notes) but outside
+// the pipeline above: hidden from upcoming/played, stats, the calendar, Today and reminders, and listed
+// under its own "Didn't happen" tab on Shows.
+export const DIDNT_HAPPEN = 'Didn’t happen'
+export const ALL_SHOW_STATUSES: readonly string[] = [...BOOKING_STATUSES, DIDNT_HAPPEN]
+export const didntHappen = (s: { booking_status: string | null }) => s.booking_status === DIDNT_HAPPEN
+
 // What kind of show it is — every value seen across the full show history
 // (backfilled from the original booking sheet). Free-text-but-app-controlled,
 // same convention as BOOKING_STATUSES.
