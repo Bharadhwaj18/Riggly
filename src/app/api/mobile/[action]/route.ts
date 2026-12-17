@@ -22,10 +22,11 @@ import * as profile from '@/actions/profile'
 import * as merch from '@/actions/merch'
 import * as merchKits from '@/actions/merch-kits'
 import * as merchOnline from '@/actions/merch-online'
+import * as devicePush from '@/actions/device-push'
 
 // The phone app runs the same server actions as the website, so validation, notifications, push and approval
 // rules stay in one place. Only these modules are reachable, and only with a signed-in user's token.
-const MODULES: Record<string, Record<string, unknown>> = { shows, setlists, songs, calendarEvents, unavailability, tasks, notes, finance, pendingPayments, eventManagement, financeSettings, financeAccounts, financeTransfers, financeChecks, budgets, groups, recordings, workspace, profile, merch, merchKits, merchOnline }
+const MODULES: Record<string, Record<string, unknown>> = { shows, setlists, songs, calendarEvents, unavailability, tasks, notes, finance, pendingPayments, eventManagement, financeSettings, financeAccounts, financeTransfers, financeChecks, budgets, groups, recordings, workspace, profile, merch, merchKits, merchOnline, devicePush }
 
 export const dynamic = 'force-dynamic'
 

@@ -54,6 +54,13 @@ export function findDeadEndpoints<T extends { endpoint: string }>(
  */
 export async function sendPushToProfile(profileId: string, payload: PushPayload) {
   const supabase = createServiceClient()
+  // Phones and browsers are sent to side by side; a failure on one never stops the other.
+  await Promise.allSettled([sendWebPush(supabase, profileId, payload), sendExpoPush(supabase, profileId, payload)])
+}
+
+type ServiceClient = ReturnType<typeof createServiceClient>
+
+async function sendWebPush(supabase: ServiceClient, profileId: string, payload: PushPayload) {
   const { data: subscriptions } = await supabase
     .from('push_subscriptions')
     .select('*')
@@ -75,4 +82,50 @@ export async function sendPushToProfile(profileId: string, payload: PushPayload)
   if (deadEndpoints.length) {
     await supabase.from('push_subscriptions').delete().in('endpoint', deadEndpoints)
   }
+}
+
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
+
+interface ExpoTicket { status: 'ok' | 'error'; details?: { error?: string } }
+
+/**
+ * Which phone tokens to prune, given Expo's tickets (one per message, in order). DeviceNotRegistered means the
+ * app was uninstalled or alerts were turned off in the phone's settings. Pure, so it's unit-testable.
+ */
+export function findDeadTokens(tokens: string[], tickets: ExpoTicket[]): string[] {
+  return tokens.filter((_, i) => tickets[i]?.status === 'error' && tickets[i]?.details?.error === 'DeviceNotRegistered')
+}
+
+/** Best-effort push to the profile's phones through Expo's push service (100 messages per request). */
+async function sendExpoPush(supabase: ServiceClient, profileId: string, payload: PushPayload) {
+  const { data: rows } = await supabase.from('device_push_tokens').select('token').eq('profile_id', profileId)
+  const tokens = (rows ?? []).map(r => r.token)
+  if (!tokens.length) return
+
+  const dead: string[] = []
+  for (let i = 0; i < tokens.length; i += 100) {
+    const batch = tokens.slice(i, i + 100)
+    const messages = batch.map(to => ({
+      to,
+      title: payload.title,
+      body: payload.body ?? undefined,
+      data: { link: payload.link ?? null },
+      sound: 'default',
+      priority: 'high',
+      channelId: 'default',
+    }))
+    try {
+      const res = await fetch(EXPO_PUSH_URL, {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify(messages),
+      })
+      const json = (await res.json().catch(() => null)) as { data?: ExpoTicket[] } | null
+      if (Array.isArray(json?.data)) dead.push(...findDeadTokens(batch, json.data))
+    } catch {
+      // Push is a bonus on top of the in-app notification.
+    }
+  }
+
+  if (dead.length) await supabase.from('device_push_tokens').delete().in('token', dead)
 }

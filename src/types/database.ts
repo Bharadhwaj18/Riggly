@@ -1462,6 +1462,12 @@ export type Database = {
         }
         Relationships: []
       }
+      device_push_tokens: {
+        Row: { id: string; profile_id: string; token: string; platform: string; created_at: string; last_seen_at: string }
+        Insert: { id?: string; profile_id: string; token: string; platform: string; created_at?: string; last_seen_at?: string }
+        Update: { id?: string; profile_id?: string; token?: string; platform?: string; created_at?: string; last_seen_at?: string }
+        Relationships: []
+      }
       push_subscriptions: {
         Row: {
           id: string
@@ -2343,6 +2349,7 @@ export type Database = {
       approve_finance_request: { Args: { p_id: string }; Returns: string }
       approve_all_finance_requests: { Args: { p_ws: string }; Returns: number }
       mark_pending_payment_paid: { Args: { p_id: string; p_date?: string; p_ref?: string }; Returns: string }
+      save_device_push_token: { Args: { p_token: string; p_platform: string }; Returns: undefined }
       save_push_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string }; Returns: undefined }
       transfer_workspace_ownership: { Args: { p_ws: string; p_new_owner: string }; Returns: undefined }
       workspace_attention: {
