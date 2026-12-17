@@ -1,3 +1,4 @@
+import { didntHappen } from '@/types/shows'
 import Link from 'next/link'
 import { sectionGuard } from '@/lib/section-guard'
 import { ChevronLeft } from 'lucide-react'
@@ -20,7 +21,7 @@ export default async function SplitHistoryPage() {
 
   const [{ data: runs }, { data: unsplitShows }, pendingPayments] = await Promise.all([
     supabase.from('split_runs').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }),
-    supabase.from('shows').select('id, show_date').eq('workspace_id', ws).is('split_at', null),
+    supabase.from('shows').select('id, show_date, booking_status').eq('workspace_id', ws).is('split_at', null),
     getCachedPendingPayments(),
   ])
 
@@ -28,7 +29,7 @@ export default async function SplitHistoryPage() {
   // /finance/split itself enforces (404s if every unsplit show is
   // still upcoming). Without this, the Split button could show up here
   // even when pressing it would 404.
-  const canSplit = (unsplitShows ?? []).some(s => !isUpcoming(s.show_date, todayISO()))
+  const canSplit = (unsplitShows ?? []).some(s => !isUpcoming(s.show_date, todayISO()) && !didntHappen(s))
   const pendingCount = pendingPayments.length
 
   return (

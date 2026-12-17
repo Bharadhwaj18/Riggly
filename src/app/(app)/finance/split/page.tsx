@@ -1,3 +1,4 @@
+import { didntHappen } from '@/types/shows'
 import { notFound } from 'next/navigation'
 import { sectionGuard } from '@/lib/section-guard'
 import Link from 'next/link'
@@ -32,7 +33,7 @@ export default async function SplitPage() {
   // A show that hasn't happened yet has nothing to split — same rule as the
   // Finance page's "unsplit shows" reminder (src/lib/shows.ts).
   const today = todayISO()
-  const shows = (unsplitShows ?? []).filter(s => !isUpcoming(s.show_date, today))
+  const shows = (unsplitShows ?? []).filter(s => !isUpcoming(s.show_date, today) && !didntHappen(s))
 
   if (!shows.length) notFound()
 

@@ -5,7 +5,7 @@ import { getWorkspaceContext } from '@/lib/workspace'
 import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceProjects, getCachedFinanceSettings, getCachedUser } from '@/lib/data'
 import type { FinanceAccount } from '@/lib/finance/accounts'
 import type { FinanceProject } from '@/types/finance'
-import type { Show } from '@/types/shows'
+import { didntHappen, type Show } from '@/types/shows'
 import type { Budget } from '@/types/budget'
 
 export interface QuickAddData {
@@ -54,7 +54,7 @@ export async function loadQuickAddData(): Promise<QuickAddData | { error: string
     workspaceId: ws,
     members,
     boards: boards?.data ?? [],
-    shows: shows?.data ?? [],
+    shows: (shows?.data ?? []).filter(s => !didntHappen(s)),
     budgets: budgets?.data ?? [],
     projects,
     knownTags,

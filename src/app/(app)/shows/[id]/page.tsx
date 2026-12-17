@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { canEditItem } from '@/lib/access'
 import { getWorkspaceContext, isFinanceApprover, isMerchApprover } from '@/lib/workspace'
 import { MarkSplitButton } from '@/components/shows/MarkSplitButton'
+import { didntHappen } from '@/types/shows'
 import { KIT_STATUS_LABELS, saleTakings, type KitStatus } from '@/lib/merch'
 
 
@@ -75,6 +76,8 @@ export default async function ShowDetailPage({ params }: Props) {
 
   const net = (txns ?? []).reduce((s, t) => s + t.amount, 0)
   const isSplit = !!show.split_at
+  // An enquiry that fell through: kept for the record, never counted for money.
+  const lost = didntHappen(show)
   const showHasQuote = show.booking_status ? show.booking_status !== 'Inquiry' : show.fee != null
 
   // TDS to claim is derived from what was actually credited for this show
@@ -132,7 +135,7 @@ export default async function ShowDetailPage({ params }: Props) {
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <ShowStatusMenu key={show.booking_status ?? 'none'} showId={id} status={show.booking_status} canEdit={canEditShow} showNext />
               {show.format && <StatusPill tone="gray">{show.format}</StatusPill>}
-              <StatusPill tone={isSplit ? 'green' : 'amber'}>{isSplit ? 'Split' : 'Unsplit'}</StatusPill>
+              {!lost && <StatusPill tone={isSplit ? "green" : "amber"}>{isSplit ? "Split" : "Unsplit"}</StatusPill>}
               {show.media_url && (
                 <a href={show.media_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
                   <Film className="h-3.5 w-3.5" />Media
@@ -157,7 +160,11 @@ export default async function ShowDetailPage({ params }: Props) {
       </div>
 
       {/* Show progress */}
-      <div data-tour="show-progress" className={cn(card, 'mb-5 flex items-center gap-2 overflow-x-auto py-3')}>
+      {lost ? (
+        <p className={cn(card, 'mb-5 py-3 text-sm text-gray-500')}>
+          This enquiry didn’t become a show. It’s kept for the record and left out of Finance: no split, no payment. Change the status to bring it back.
+        </p>
+      ) : <div data-tour="show-progress" className={cn(card, 'mb-5 flex items-center gap-2 overflow-x-auto py-3')}>
         <SectionLabel className="mr-2 shrink-0">Show progress</SectionLabel>
         {steps.map((step, i) => (
           <div key={`${step.label}-${i}`} className="flex shrink-0 items-center gap-2">
@@ -167,7 +174,7 @@ export default async function ShowDetailPage({ params }: Props) {
             </StatusPill>
           </div>
         ))}
-      </div>
+      </div>}
 
       <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr] lg:items-start">
         <div className="space-y-4">
@@ -329,7 +336,7 @@ export default async function ShowDetailPage({ params }: Props) {
           </section>}
 
           {/* Split */}
-          <section className="flex items-center justify-between gap-3 rounded-2xl bg-hero p-5 text-hero-fg shadow-sm">
+          {!lost && <section className="flex items-center justify-between gap-3 rounded-2xl bg-hero p-5 text-hero-fg shadow-sm">
             <div>
               <p className="font-bold">{isSplit ? 'This show is split' : 'Split this show'}</p>
               <p className="mt-0.5 text-xs text-hero-muted">
@@ -344,7 +351,7 @@ export default async function ShowDetailPage({ params }: Props) {
                 </Link>
               </div>
             )}
-          </section>
+          </section>}
         </div>
       </div>
     </div>

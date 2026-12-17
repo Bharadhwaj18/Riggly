@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getWorkspaceContext, requireWorkspaceId } from '@/lib/workspace'
 import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceProjects } from '@/lib/data'
 import { todayISO } from '@/lib/shows'
+import { didntHappen } from '@/types/shows'
 import { ReportsHub } from '@/components/finance/ReportsHub'
 import { PageHeader } from '@/components/ui/PageHeader'
 import type { PackRun } from '@/lib/finance/report'
@@ -20,7 +21,7 @@ export default async function ReportsPage() {
       .select('id, date, amount, category, description, tags, project_id, member_id, show_id, account_id, created_at')
       .eq('workspace_id', ws),
     supabase.from('shows')
-      .select('id, title, show_date, venue, poc_name, fee, fee_received, payment_reference, tds_applicable, tds_percentage, tds_amount, tds_filed, tds_certificate_received, split_at')
+      .select('id, title, show_date, venue, poc_name, fee, fee_received, payment_reference, tds_applicable, tds_percentage, tds_amount, tds_filed, tds_certificate_received, split_at, booking_status')
       .eq('workspace_id', ws),
     supabase.from('split_runs').select('id, created_at, reconstructed, shows, payments, report').eq('workspace_id', ws),
     supabase.from('pending_payments').select('id, from_member, from_account, to_member, amount, description, created_at').eq('workspace_id', ws).is('paid_at', null),
@@ -45,7 +46,7 @@ export default async function ReportsPage() {
         band={ctx?.current.workspace.name ?? 'Band'}
         today={today}
         entries={(entries ?? []).map(e => ({ ...e, tags: e.tags ?? [] }))}
-        shows={shows ?? []}
+        shows={(shows ?? []).filter(s => !didntHappen(s))}
         runs={(runs ?? []) as unknown as PackRun[]}
         pending={pending ?? []}
         memberNames={memberNames}

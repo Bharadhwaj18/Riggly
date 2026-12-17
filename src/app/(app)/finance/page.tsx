@@ -14,6 +14,7 @@ import { WaitingToBePaid } from '@/components/finance/WaitingToBePaid'
 import { Banknote, ChevronRight, FolderKanban, Landmark, PieChart, Plus, Repeat, Settings2 } from 'lucide-react'
 import { getWorkspaceContext } from '@/lib/workspace'
 import { todayISO, isUpcoming } from '@/lib/shows'
+import { didntHappen } from '@/types/shows'
 import { AddTransactionModal } from '@/components/finance/AddTransactionModal'
 import { TransactionRow } from '@/components/finance/TransactionRow'
 import { ExportModal } from '@/components/finance/ExportModal'
@@ -97,8 +98,10 @@ export default async function FinancePage() {
   // A show that hasn't happened yet has nothing to split — keep it out of
   // this "needs splitting" reminder (and the Split screen's picker below)
   // until its date arrives.
+  // Enquiries that didn’t happen never count for money: no split, no payment owed, not offered for entries.
+  const moneyShows = (shows ?? []).filter(s => !didntHappen(s))
   const today = todayISO()
-  const unsplitShows = (shows ?? []).filter(s => !s.split_at && !isUpcoming(s.show_date, today))
+  const unsplitShows = moneyShows.filter(s => !s.split_at && !isUpcoming(s.show_date, today))
   const recentTxns = (txns ?? []).slice(0, 15)
   const nameOf = (id: string | null) =>
     id === null ? 'Unattributed' : id === user?.id ? 'You' : (profiles.find(p => p.id === id)?.display_name ?? 'Member')
@@ -109,7 +112,7 @@ export default async function FinancePage() {
 
   // Past shows with a fee that hasn't been marked received yet.
   const waiting = settings.features.receivables
-    ? (shows ?? [])
+    ? moneyShows
         .filter(s => s.fee != null && s.fee > 0 && !s.fee_received && s.show_date && s.show_date <= today)
         .sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? ''))
         .map(s => ({ id: s.id, title: s.title, date: s.show_date!, fee: s.fee!, received: Math.max(0, (txns ?? []).filter(t => t.show_id === s.id && t.amount > 0).reduce((sum, t) => sum + t.amount, 0)) }))
@@ -157,7 +160,7 @@ export default async function FinancePage() {
               <MoveMoneyButton accounts={accounts} members={memberOptions} balances={acctBalances} />
             </div>
             <div className="hidden lg:block">
-              <AddTransactionModal members={memberOptions} shows={shows ?? []} budgets={budgets ?? []} />
+              <AddTransactionModal members={memberOptions} shows={moneyShows} budgets={budgets ?? []} />
             </div>
           </div>
         }
@@ -312,7 +315,7 @@ export default async function FinancePage() {
                 key={t.id}
                 transaction={t}
                 members={memberOptions}
-                shows={shows ?? []}
+                shows={moneyShows}
                 budgets={budgets ?? []}
                 payerName={holderName(t, accounts, nameOf)}
                 badge={
