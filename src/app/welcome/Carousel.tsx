@@ -116,7 +116,7 @@ function PlayPause({ held, onClick, className }: { held: boolean; onClick: () =>
 
 // ── Pedals: one screen at a time, sized to the display ─────────────────────────────────────────
 
-export function PedalScreens({ slides, color, advance = 0, every = 3400 }: { slides: Slide[]; color: string; advance?: number; every?: number }) {
+export function PedalScreens({ slides, color, advance = 0, every = 3400, compact = false }: { slides: Slide[]; color: string; advance?: number; every?: number; compact?: boolean }) {
   const n = slides.length
   const [box, onScreen] = useOnScreen()
   const r = useRotation(n, every, onScreen)
@@ -129,6 +129,31 @@ export function PedalScreens({ slides, color, advance = 0, every = 3400 }: { sli
     last.current = advance
     next()
   }, [advance, next])
+
+  // On a 3D pedal's display: the screen, the caption under it, and a dot for each screen.
+  if (compact) return (
+    <div ref={box} className="flex w-[187px] flex-col items-center gap-2.5 p-0" role="region" aria-roledescription="carousel" aria-label="App screens">
+      <div className="lp-fit relative shrink-0 overflow-hidden rounded-[14px]" style={{ ['--s' as string]: 0.78 }}>
+        {slides.map((s, i) => (
+          <div key={s.caption} className="lp-shot absolute inset-0" data-on={i === r.at} aria-hidden={i !== r.at}>
+            <div className="lp-fit-inner">{s.node}</div>
+          </div>
+        ))}
+      </div>
+      <p className="relative min-h-[2.6em] w-full overflow-hidden text-center text-[11px] leading-snug text-[#fff]/80" aria-live="polite">
+        {slides[r.at]?.caption}
+        <span key={`${r.at}-${r.tick}-${r.held}`} className={cn('absolute inset-x-6 bottom-0 h-[2px] origin-left', !r.held && 'lp-progress')}
+          style={{ backgroundColor: color, animationDuration: `${every}ms`, animationPlayState: onScreen ? 'running' : 'paused' }} />
+      </p>
+      <div className="flex items-center gap-2">
+        {slides.map((s, i) => (
+          <button key={s.caption} type="button" onClick={() => r.pick(i)} aria-current={i === r.at} aria-label={s.caption}
+            className="lp-dot h-1.5 rounded-full" data-on={i === r.at} />
+        ))}
+        <PlayPause held={r.held} onClick={r.toggle} className="ml-1" />
+      </div>
+    </div>
+  )
 
   return (
     <div ref={box} className="flex flex-col items-center gap-4 sm:flex-row sm:items-stretch sm:gap-5" role="region" aria-roledescription="carousel" aria-label="App screens">

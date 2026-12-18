@@ -43,10 +43,10 @@ const CHAPTERS: Chapter[] = [
       {
         title: 'Invite the band',
         steps: [
-          <>Go to {b('Settings → Invites')}.</>,
-          <>Tap {b('Send a link on WhatsApp')}, or copy the link and send it some other way.</>,
-          <>Anyone who opens the link within 7 days joins as a member. You can make a new link at any time.</>,
-          <>To change someone’s role, open {b('Settings → Members')} and choose {b('Owner')}, {b('Admin')} or {b('Member')}.</>,
+          <>Tap {b('Invite people')} in the sidebar, or the invite button at the top on a phone.</>,
+          <>Choose {b('Member')} for bandmates or {b('Guest')} for someone who only needs one show or setlist, then send the link.</>,
+          <>Anyone who opens the link within 7 days joins with that role. You can make a new link at any time.</>,
+          <>To change what someone can see, open {b('Settings → Members')} and pick {b('Admin')}, {b('Member')} or {b('Guest')}.</>,
         ],
       },
       {
@@ -209,7 +209,7 @@ const CHAPTERS: Chapter[] = [
     lead: 'A workspace is one band or project, with its own songs, shows, money and members.',
     body: [
       'If you play in three bands you’ll have three workspaces, plus a Personal space nobody else can see. Switching between them changes everything in the app to that band’s data.',
-      'People join a workspace through an invite link. Their role (Owner, Admin or Member) decides what they can change.',
+      'People join a workspace through an invite link. Their role (Admin, Member or Guest) decides what they can see and change.',
     ],
     guides: [
       {

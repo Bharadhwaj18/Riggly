@@ -16,8 +16,12 @@ import { PedalScreens } from './Carousel'
 import { Amp } from './Amp'
 import { Sorted } from './Sorted'
 import { PhoneToday } from './PhoneToday'
-import { Footswitch, GRAIN, Led, Nut, Screw } from './rig'
+import { Nut } from './rig'
+import dynamic from 'next/dynamic'
 import { Signal } from './Signal'
+
+// three.js only loads in the browser, after the page itself.
+const Pedal3D = dynamic(() => import('./Pedal3D'), { ssr: false })
 import { PEDALS, SITE_CSS, SiteFooter, SiteHeader, type PedalInfo } from './site'
 
 const enter = (delay: number, rise: number) => ({ ['--delay' as string]: `${delay}ms`, ['--rise' as string]: `${rise}px` })
@@ -127,44 +131,21 @@ function Pedal({ info, index, flip, engaged }: { info: PedalInfo; index: number;
           </Link>
         </div>
 
-        {/* The pedal */}
-        <div className={cn('relative mx-auto w-full max-w-[540px]', flip && 'lg:order-1')}>
-          <Socket kind="in" pedal={info.id} lane />
-          {/* Die-cast edge */}
-          <div
-            className="relative rounded-[34px] p-[5px] shadow-[0_50px_80px_-35px_rgba(0,0,0,.95),0_18px_30px_-18px_rgba(0,0,0,.8)]"
-            style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${color} 70%, #fff) 0%, color-mix(in srgb, ${color} 60%, #000) 55%, color-mix(in srgb, ${color} 35%, #000) 100%)` }}
-          >
-            {/* The painted face */}
-            <div
-              className="relative overflow-hidden rounded-[29px] px-3 pb-5 pt-5 text-[#111] shadow-[inset_0_2px_0_rgba(255,255,255,.5),inset_0_-3px_0_rgba(0,0,0,.18),inset_2px_0_0_rgba(255,255,255,.18)] sm:px-6"
-              style={{ background: `radial-gradient(120% 70% at 20% 0%, color-mix(in srgb, ${color} 80%, #fff) 0%, transparent 60%), linear-gradient(175deg, ${color} 0%, color-mix(in srgb, ${color} 82%, #000) 100%)` }}
-            >
-              <span className="pointer-events-none absolute inset-0 opacity-30 mix-blend-multiply" style={{ backgroundImage: GRAIN }} aria-hidden />
-              <Screw className="left-3.5 top-3.5" /><Screw className="right-3.5 top-3.5" /><Screw className="bottom-3.5 left-3.5" /><Screw className="bottom-3.5 right-3.5" />
-
-              <div className="relative mb-4 flex items-center justify-between px-3 pt-1">
-                <div>
-                  <p className="text-[9px] font-black uppercase tracking-[0.4em] text-[#000]/50">{APP_NAME}</p>
-                  <p className="font-display text-2xl font-black uppercase italic leading-none tracking-[-0.02em] text-[#000]/80">{info.name}</p>
-                </div>
-                <Led label={engaged ? `${info.name} on` : `${info.name} off`} />
-              </div>
-
-              {/* The display: a black bezel, the screens moving across it, a faint reflection on the glass */}
-              <div className="relative rounded-[22px] bg-[#050505] p-[5px] shadow-[0_1px_0_rgba(255,255,255,.4),0_-1px_0_rgba(0,0,0,.25),inset_0_1px_2px_rgba(0,0,0,.8)]">
-                <div className="relative overflow-hidden rounded-[17px] bg-[#0c0c0c] p-3 shadow-[inset_0_2px_10px_rgba(0,0,0,.8)] sm:p-4">
-                  <PedalScreens slides={SCREENS[info.id]} color={color} advance={advance} />
-                  <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,.05)_0%,rgba(255,255,255,.012)_35%,transparent_36%)]" aria-hidden />
-                </div>
-              </div>
-
-              <div className="relative mt-5 flex justify-center">
-                <Footswitch size={62} onPress={() => setAdvance(a => a + 1)} pressedLabel={`Next ${info.name} screen`} />
-              </div>
-            </div>
+        {/* The pedal: a 3D model, with the app's screens live on its display */}
+        <div className={cn('relative mx-auto aspect-[0.6] w-full max-w-[380px]', flip && 'lg:order-1')}>
+          <Pedal3D
+            color={color}
+            name={info.name}
+            engaged={engaged}
+            onPress={() => setAdvance(a => a + 1)}
+            screen={<PedalScreens slides={SCREENS[info.id]} color={color} advance={advance} compact />}
+          />
+          {/* Where the 3D jacks are, for the cable to plug into */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-[5.3%] top-[5.3%]">
+            <Socket kind="in" pedal={info.id} lane className="opacity-0" />
+            <Socket kind="out" pedal={info.id} className="opacity-0" />
           </div>
-          <Socket kind="out" pedal={info.id} />
+          <button type="button" className="sr-only" onClick={() => setAdvance(a => a + 1)}>Next {info.name} screen</button>
         </div>
       </div>
     </section>
@@ -175,7 +156,8 @@ function Pedal({ info, index, flip, engaged }: { info: PedalInfo; index: number;
 
 const RIDER: { q: string; a: ReactNode }[] = [
   { q: `Is ${APP_NAME} free?`, a: `Yes, ${APP_NAME} is free while it’s in early access.` },
-  { q: 'Is there an app to download?', a: `${APP_NAME} runs in the browser on any phone, tablet or laptop, so there’s nothing to install from a store. Add it to your home screen and it opens like an app.` },
+  { q: 'Is there an app to download?', a: `Not yet: Android and iPhone apps are on the way. Until then ${APP_NAME} runs in the browser on any phone, tablet or laptop. Add it to your home screen and it opens like an app.` },
+  { q: 'Can we keep enquiries that don’t turn into gigs?', a: 'Yes. Log every enquiry as a show. If it falls through, mark it Didn’t happen: the details stay for the record, and it stays out of your calendar, reminders and money.' },
   { q: 'Does it work without internet?', a: 'Yes, for the gig. Tap “Save offline” on a setlist and its songs, chords and Stage mode open with no signal. Changes wait until you’re back online.' },
   { q: 'Can the whole band use it?', a: 'Yes. Invite your bandmates with a link. Everyone sees the same setlists and songs, and each person’s role decides what else they can see, like the money.' },
   { q: 'Can I bring the chord charts I already have?', a: 'Yes. Paste them from a chords site or a document and the sections are picked up, or import a PDF.' },
