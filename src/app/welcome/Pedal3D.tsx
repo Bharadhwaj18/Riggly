@@ -11,6 +11,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, RoundedBox } from '@react-three/drei'
 import { CanvasTexture, SRGBColorSpace, type Group, type Mesh, type MeshStandardMaterial } from 'three'
 import { useInView, useReducedMotion, usePointer } from './three-hooks'
+import { useKnob } from './knob'
 
 /** Enclosure size in world units: width, height (along the board) and depth. */
 const W = 3.6, H = 8.9, D = 1.0
@@ -32,10 +33,13 @@ function Screw({ x, y }: { x: number; y: number }) {
 }
 
 function Knob({ x, y, turn }: { x: number; y: number; turn: number }) {
+  const { ref, handlers } = useKnob(turn)
   return (
-    <group position={[x, y, FACE]} rotation={[Math.PI / 2, turn, 0]}>
-      <mesh position={[0, 0.17, 0]}><cylinderGeometry args={[0.3, 0.34, 0.34, 32]} /><meshStandardMaterial color="#141414" roughness={0.55} /></mesh>
-      <mesh position={[0, 0.345, -0.15]}><boxGeometry args={[0.05, 0.01, 0.22]} /><meshStandardMaterial color="#f2f2f2" /></mesh>
+    <group position={[x, y, FACE]} rotation={[Math.PI / 2, 0, 0]}>
+      <group ref={ref} rotation={[0, turn, 0]} {...handlers}>
+        <mesh position={[0, 0.17, 0]}><cylinderGeometry args={[0.3, 0.34, 0.34, 32]} /><meshStandardMaterial color="#141414" roughness={0.55} /></mesh>
+        <mesh position={[0, 0.345, -0.15]}><boxGeometry args={[0.05, 0.01, 0.22]} /><meshStandardMaterial color="#f2f2f2" /></mesh>
+      </group>
     </group>
   )
 }

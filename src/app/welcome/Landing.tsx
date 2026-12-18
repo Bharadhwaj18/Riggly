@@ -71,18 +71,22 @@ function Hero({ on, setOn }: { on: boolean; setOn: (on: boolean) => void }) {
 
       {/* The footswitch: no entrance, so it works from the first frame. Responds on press, not release. */}
       <div className="flex flex-col items-center">
+        {!on && <span className="lp-stomp-hint mb-2 rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#0b0b0b]" aria-hidden>Stomp ↓</span>}
         <span className="lp-color h-3 w-3 rounded-full" style={{ backgroundColor: on ? 'var(--accent)' : '#4a1010', boxShadow: on ? '0 0 14px var(--accent)' : 'none' }} aria-hidden />
-        <button
-          type="button"
-          onPointerDown={e => { if (e.button === 0) stomp() }}
-          onClick={e => { if (e.detail === 0) stomp() }}
-          aria-pressed={on}
-          className="lp-stomp mt-3 flex h-[88px] w-[88px] items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#d4d4d4,#6b6b6b_55%,#2a2a2a)] shadow-[0_0_0_6px_#262626,0_9px_0_#0a0a0a,0_14px_30px_rgba(0,0,0,.6)] outline-none focus-visible:shadow-[0_0_0_6px_#262626,0_0_0_9px_var(--accent),0_9px_0_#0a0a0a]"
-        >
-          <span className="sr-only">{on ? 'Bring the chaos back' : `Stomp to switch ${APP_NAME} on`}</span>
-          <span className="h-9 w-9 rounded-full bg-[radial-gradient(circle_at_40%_35%,#f5f5f5,#9a9a9a)] shadow-inner" aria-hidden />
-        </button>
-        <p className="lp-swap mt-4 text-[11px] font-bold uppercase tracking-[0.24em] text-[#fff]/45" aria-hidden>
+        <span className="relative mt-3">
+          {!on && <><span className="lp-stomp-ring" aria-hidden /><span className="lp-stomp-ring" aria-hidden /></>}
+          <button
+            type="button"
+            onPointerDown={e => { if (e.button === 0) stomp() }}
+            onClick={e => { if (e.detail === 0) stomp() }}
+            aria-pressed={on}
+            className="lp-stomp relative flex h-[104px] w-[104px] cursor-pointer items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#d4d4d4,#6b6b6b_55%,#2a2a2a)] shadow-[0_0_0_6px_#262626,0_9px_0_#0a0a0a,0_14px_30px_rgba(0,0,0,.6)] outline-none focus-visible:shadow-[0_0_0_6px_#262626,0_0_0_9px_var(--accent),0_9px_0_#0a0a0a] sm:h-[116px] sm:w-[116px]"
+          >
+            <span className="sr-only">{on ? 'Bring the chaos back' : `Stomp to switch ${APP_NAME} on`}</span>
+            <span className="h-11 w-11 rounded-full bg-[radial-gradient(circle_at_40%_35%,#f5f5f5,#9a9a9a)] shadow-inner sm:h-12 sm:w-12" aria-hidden />
+          </button>
+        </span>
+        <p className="lp-swap mt-5 text-[12px] font-bold uppercase tracking-[0.22em] text-[#fff]/70 sm:text-[13px]" aria-hidden>
           <span data-shown={!on}>{touched ? `${progress.cleared} of ${progress.total} gone · or stomp` : 'Flick the mess away, or stomp'}</span>
           <span data-shown={on}>{APP_NAME}: on · stomp to undo</span>
         </p>

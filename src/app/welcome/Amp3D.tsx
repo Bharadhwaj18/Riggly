@@ -12,6 +12,7 @@ import { RoundedBox } from '@react-three/drei'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Group, type MeshStandardMaterial } from 'three'
 import { StudioLight } from './Pedal3D'
 import { useInView, useReducedMotion, usePointer } from './three-hooks'
+import { useKnob } from './knob'
 
 const W = 9, H = 6.2, D = 3.4
 const FRONT = D / 2
@@ -63,11 +64,10 @@ function usePanelLabels() {
 }
 
 function Knob({ x, turn }: { x: number; turn: number }) {
-  const ref = useRef<Group>(null)
-  useFrame(() => { if (ref.current) ref.current.rotation.y += (turn - ref.current.rotation.y) * 0.06 })
+  const { ref, handlers } = useKnob(turn)
   return (
     <group position={[x, PANEL_Y + 0.12, FRONT + 0.05]} rotation={[Math.PI / 2, 0, 0]}>
-      <group ref={ref}>
+      <group ref={ref} {...handlers}>
         <mesh position={[0, 0.16, 0]}><cylinderGeometry args={[0.28, 0.32, 0.32, 32]} /><meshStandardMaterial color="#111" roughness={0.5} /></mesh>
         <mesh position={[0, 0.325, -0.13]}><boxGeometry args={[0.05, 0.01, 0.2]} /><meshStandardMaterial color="#f2f2f2" /></mesh>
       </group>

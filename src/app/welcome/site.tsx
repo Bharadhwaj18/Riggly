@@ -81,6 +81,12 @@ export const SITE_CSS = `
 /* The big hero footswitch travels down on press and comes back quicker. */
 .lp-stomp { transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
 .lp-stomp:active { transform: translateY(6px); box-shadow: 0 2px 0 #0a0a0a, 0 4px 10px rgba(0,0,0,.6); transition-duration: 80ms; }
+/* Until it's pressed, rings pulse out from the footswitch so it reads as the thing to press. */
+.lp-stomp-ring { position: absolute; inset: -6px; border-radius: 9999px; border: 2px solid var(--accent); opacity: 0; pointer-events: none; animation: lp-ring 2s var(--ease-out) infinite; }
+.lp-stomp-ring + .lp-stomp-ring { animation-delay: 1s; }
+@keyframes lp-ring { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.55); opacity: 0; } }
+.lp-stomp-hint { animation: lp-nudge 1.6s ease-in-out infinite; }
+@keyframes lp-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
 
 /* Pedal hardware. The dome of a stomp switch is the only part that moves. */
 .rig-dome { transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out); }
@@ -102,6 +108,8 @@ details[open] .lp-faq-chev { transform: rotate(180deg); }
   @keyframes lp-fade { from { opacity: 0; } }
   .lp-app, .lp-app[data-on="true"] { transform: none; }
   .lp-press:active, .lp-stomp:active, .rig-dome:active { transform: none; }
+  .lp-stomp-ring { animation: none; opacity: .5; }
+  .lp-stomp-hint { animation: none; }
   /* Crossfade in place instead of sliding. */
   .lp-slide, .lp-slide[data-off="center"] { transform: translateX(-50%); transition: opacity 500ms ease; }
   .lp-slide[data-off="side"] { opacity: 0; }
