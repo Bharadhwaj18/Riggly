@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { LoginForm } from '@/components/auth/LoginForm'
 import { MagicLinkForm } from '@/components/auth/MagicLinkForm'
 import { SignUpForm } from '@/components/auth/SignUpForm'
+import { GoogleButton } from '@/components/auth/GoogleButton'
 import { cn } from '@/lib/utils'
 import { safeNextPath } from '@/lib/safe-redirect'
 
@@ -42,6 +43,8 @@ function LoginPageInner() {
           Ask for a new link below, then open it on this same phone or computer.
         </p>
       )}
+
+      <GoogleButton next={next} />
 
       {mode === 'signup' ? (
         <SignUpForm next={next} onUseSignIn={() => setMode('signin')} />
