@@ -104,7 +104,7 @@ function Hero({ on, setOn }: { on: boolean; setOn: (on: boolean) => void }) {
 }
 
 /** The space the cable crosses between one pedal and the next. */
-const Gap = ({ className = 'h-[220px] lg:h-[260px]' }: { className?: string }) => <div className={className} aria-hidden />
+const Gap = ({ className = 'h-[220px] lg:h-[100px]' }: { className?: string }) => <div className={className} aria-hidden />
 
 // ── A pedal ────────────────────────────────────────────────────────────────────────────────────
 
@@ -113,14 +113,14 @@ function Pedal({ info, index, flip, engaged }: { info: PedalInfo; index: number;
   const [advance, setAdvance] = useState(0)
   return (
     <section id={info.id} className="relative z-10 scroll-mt-20" aria-labelledby={`${info.id}-name`}>
-      <div data-on={engaged} className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
+      <div data-on={engaged} className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
         {/* The words. Room on the right of small screens for the cable's lane. */}
         <div className={cn('pr-7 lg:pr-0', flip && 'lg:order-2')}>
           <p className="font-mono text-[12px] font-bold" style={{ color }}>{String(index + 1).padStart(2, '0')}</p>
-          <h2 id={`${info.id}-name`} className="mt-2 font-display text-4xl font-bold leading-[1.02] tracking-[-0.025em] sm:text-5xl">{info.name}</h2>
-          <p className="mt-4 text-xl font-semibold leading-snug tracking-[-0.01em] text-[#fff]/90">{info.title}</p>
-          <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-[#fff]/55">{info.blurb}</p>
-          <ul className="mt-5 space-y-2 text-[14px] text-[#fff]/75">
+          <h2 id={`${info.id}-name`} className="mt-2 font-display text-4xl font-bold leading-[1.02] tracking-[-0.025em] sm:text-5xl lg:text-6xl">{info.name}</h2>
+          <p className="mt-4 text-xl font-semibold lg:text-2xl leading-snug tracking-[-0.01em] text-[#fff]/90">{info.title}</p>
+          <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed lg:text-[17px] text-[#fff]/55">{info.blurb}</p>
+          <ul className="mt-5 space-y-2 text-[14px] lg:mt-6 lg:space-y-2.5 lg:text-[16px] text-[#fff]/75">
             {info.points.map(p => (
               <li key={p} className="flex items-baseline gap-2.5"><span className="h-1.5 w-1.5 shrink-0 translate-y-[-2px] rounded-full" style={{ backgroundColor: color }} aria-hidden />{p}</li>
             ))}
@@ -132,7 +132,7 @@ function Pedal({ info, index, flip, engaged }: { info: PedalInfo; index: number;
         </div>
 
         {/* The pedal: a 3D model, with the app's screens live on its display */}
-        <div className={cn('relative mx-auto aspect-[0.6] w-full max-w-[380px]', flip && 'lg:order-1')}>
+        <div className={cn('relative mx-auto aspect-[0.6] w-full max-w-[380px] xl:max-w-[420px]', flip && 'lg:order-1')}>
           <Pedal3D
             color={color}
             name={info.name}
@@ -180,7 +180,7 @@ export function Landing() {
       <style>{SITE_CSS}</style>
       <SiteHeader engaged={engaged} />
 
-      <main ref={main} className="relative isolate mx-auto max-w-6xl px-4 pb-10 sm:px-5">
+      <main ref={main} className="relative isolate mx-auto max-w-6xl px-4 pb-10 sm:px-5 xl:max-w-[1320px] xl:px-8">
         <Hero on={on} setOn={setOn} />
 
         <div className="relative">
@@ -191,7 +191,7 @@ export function Landing() {
             </div>
           ))}
 
-          <Gap className="h-[130px] lg:h-[160px]" />
+          <Gap className="h-[130px] lg:h-[90px]" />
           <section id="rider" className="relative z-10 scroll-mt-20" aria-labelledby="rider-title">
             <div className="relative rounded-[28px] bg-[#111]/95 p-5 shadow-[0_0_0_1px_rgba(255,255,255,.07),0_30px_60px_-30px_rgba(0,0,0,.9)] sm:p-8">
               <Socket kind="in" />
@@ -213,7 +213,7 @@ export function Landing() {
           </section>
 
           {/* The cable ends in the amp, and the amp is the sign-up */}
-          <Gap className="h-[170px] lg:h-[200px]" />
+          <Gap className="h-[170px] lg:h-[110px]" />
           <Amp on={!!engaged.amp} jack={<Socket kind="in" pedal="amp" />} />
           <div className="h-16" />
         </div>

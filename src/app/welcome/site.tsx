@@ -133,6 +133,13 @@ export const PEDALS: PedalInfo[] = [
     tip: 'Tap “Save offline” while you still have signal. Stage mode then opens at the venue with none.',
   },
   {
+    id: 'finances', name: 'Finances', color: '#facc15',
+    title: 'Every fee and expense, logged against its show.',
+    blurb: 'Each entry records who got the money or who paid, and for which show. After the gig, Split takes the costs off the fee and divides what’s left, with a share for the band fund if you keep one.',
+    points: ['Balances for each person and the band fund', 'Undo a split while none of it is paid yet', 'Reports for any period, with PDF and Excel downloads and a year-end pack for your CA', 'Each role sees only the money it’s allowed to'],
+    tip: 'Log the fee and every expense against the show first. Split works from those numbers.',
+  },
+  {
     id: 'songs', name: 'Songs', color: '#2dd4bf',
     title: 'Chord charts with the words, in whatever key the singer needs.',
     blurb: 'Paste a chord sheet from a website or import a PDF, and the verses and choruses become sections you can move around. Tap a section, the key or the tempo to edit it right there on the song page. The + and − buttons shift every chord, and saving the key keeps the new chords.',
@@ -145,13 +152,6 @@ export const PEDALS: PedalInfo[] = [
     blurb: 'Track each show from Inquiry to Quotation shared, Confirmed, Advance received and Completed. Enquiries that fall through are kept under Didn’t happen, out of the way and out of the money. Shows, rehearsals, tasks and who’s unavailable share the month view, so a clash is visible before anyone confirms.',
     points: ['Change a show’s status in one tap', 'Tap a day to add an event, a show or a task', 'Reminders before every show'],
     tip: 'Tap any day to add an event, a show or a task, or to mark yourself unavailable.',
-  },
-  {
-    id: 'finances', name: 'Finances', color: '#facc15',
-    title: 'Every fee and expense, logged against its show.',
-    blurb: 'Each entry records who got the money or who paid, and for which show. After the gig, Split takes the costs off the fee and divides what’s left, with a share for the band fund if you keep one.',
-    points: ['Balances for each person and the band fund', 'Undo a split while none of it is paid yet', 'Reports for any period, with PDF and Excel downloads and a year-end pack for your CA', 'Each role sees only the money it’s allowed to'],
-    tip: 'Log the fee and every expense against the show first. Split works from those numbers.',
   },
   {
     id: 'merch', name: 'Merch', color: '#f472b6',
@@ -172,12 +172,12 @@ export const PEDALS: PedalInfo[] = [
 export function SiteHeader({ engaged, current }: { engaged?: Record<string, boolean>; current?: 'home' | 'tutorials' }) {
   return (
     <header className="lp-head sticky top-0 z-40">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-5">
+      <div className="mx-auto flex h-14 max-w-6xl lg:h-16 items-center justify-between gap-4 px-4 sm:px-5 xl:max-w-[1320px] xl:px-8">
         <Link href="/welcome" aria-label={`${APP_NAME} home`}><Wordmark className="text-lg" /></Link>
         {/* The signal chain: one LED per pedal, lit once the signal has reached it. Also a way to jump. */}
         <nav aria-label="Features" className="hidden items-center gap-0.5 lg:flex">
           {PEDALS.map(p => (
-            <Link key={p.id} href={current === 'tutorials' ? `#${p.id}` : `/welcome#${p.id}`} className="lp-press lp-hover-soft flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold text-[#fff]/70">
+            <Link key={p.id} href={current === 'tutorials' ? `#${p.id}` : `/welcome#${p.id}`} className="lp-press lp-hover-soft flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold xl:px-3 xl:text-[14px] text-[#fff]/70">
               <span className="lp-chain-led h-1.5 w-1.5 rounded-full" style={{ backgroundColor: !engaged || engaged[p.id] ? p.color : '#333', boxShadow: !engaged || engaged[p.id] ? `0 0 8px ${p.color}` : 'none' }} />
               {p.name}
             </Link>
