@@ -38,7 +38,7 @@ export function ProfileSettings({ userId, name: initialName, email, avatarUrl }:
   const signOut = () => {
     startTransition(async () => {
       await clearOfflineData()
-      await createClient().auth.signOut()
+      await createClient().auth.signOut({ scope: 'local' })
       router.push('/login')
     })
   }

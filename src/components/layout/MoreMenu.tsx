@@ -34,7 +34,7 @@ export function MoreMenu({ email, workspaces, currentWorkspaceId, hiddenSections
 
   const signOut = async () => {
     await clearOfflineData()
-    await createClient().auth.signOut()
+    await createClient().auth.signOut({ scope: 'local' })
     router.push('/login')
   }
 

@@ -67,7 +67,7 @@ export function Sidebar({ user, pendingPaymentCount = 0, notifications = [], wor
 
   const handleSignOut = async () => {
     await clearOfflineData()
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     router.push('/login')
   }
 
