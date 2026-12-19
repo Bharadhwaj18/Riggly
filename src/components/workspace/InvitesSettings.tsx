@@ -24,7 +24,8 @@ const label = 'mb-1.5 block text-sm font-bold text-gray-800'
 const formatDate = (iso: string) =>
   new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(iso))
 
-const linkFor = (token: string) => `${window.location.origin}/invite/${token}`
+// Short form: /i/ and the token's first 12 characters, which the /i route expands back to the full invite.
+const linkFor = (token: string) => `${window.location.origin}/i/${token.slice(0, 12)}`
 const isLocal = () => typeof window !== 'undefined' && /^(localhost|127\.|192\.168\.|10\.)/.test(window.location.hostname)
 
 /** The finished link, shown in full so it can always be copied by hand, with one-tap ways to send it. */

@@ -59,7 +59,7 @@ export default async function ShowsPage({ searchParams }: { searchParams: Promis
   const totalRevenue = played.reduce((sum, s) => sum + (netByShow[s.id] ?? 0), 0)
   const thisYear = today.slice(0, 4)
   const playedThisYear = played.filter(s => s.show_date?.startsWith(thisYear)).length
-  const waitingToSplit = played.filter(s => !s.split_at && (netByShow[s.id] ?? 0) > 0).length
+  const waitingToSplit = played.filter(s => !s.split_at).length
   const upcomingCount = live.length - played.length
 
   const formatCounts: Record<string, number> = {}

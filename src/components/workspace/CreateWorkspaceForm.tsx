@@ -37,7 +37,7 @@ export function CreateWorkspaceForm() {
       let inviteUrl: string | null = null
       if (inviteNow) {
         const invite = await createInvite({ role: 'member', expiresInDays: 7, maxUses: null })
-        if (invite.token) inviteUrl = `${window.location.origin}/invite/${invite.token}`
+        if (invite.token) inviteUrl = `${window.location.origin}/i/${invite.token.slice(0, 12)}`
       }
       setCreated({ name: name.trim(), inviteUrl })
       router.refresh()
