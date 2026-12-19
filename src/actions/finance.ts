@@ -56,7 +56,8 @@ function accountColumn(accountId: string | null | undefined, accountsOn: boolean
  */
 async function validateTransactionWrite(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  data: TransactionInput
+  data: TransactionInput,
+  allowSplitShow = false
 ): Promise<string | null> {
   if (data.tags && (data.tags.length > 10 || data.tags.some(t => typeof t !== 'string' || !t.trim() || t.length > 40))) {
     return 'Use up to 10 tags, each under 40 characters.'
@@ -77,7 +78,7 @@ async function validateTransactionWrite(
 
   // A show that's already been split is locked — redirect this to a Misc
   // expense instead of reopening the split (per the decided policy).
-  if (data.show_id) {
+  if (data.show_id && !allowSplitShow) {
     const { data: show } = await supabase.from('shows').select('split_at').eq('id', data.show_id).maybeSingle()
     if (show?.split_at) {
       return 'This show has already been split. Log this as a Misc expense instead.'
@@ -187,10 +188,24 @@ export async function updateTransaction(id: string, data: TransactionInput): Pro
 
   data = { ...data, account_id: data.account_id ?? null, member_id: data.account_id ? null : data.member_id ?? user.id }
 
-  const validationError = await validateTransactionWrite(supabase, data)
+  const { data: existing } = await supabase.from('finance_transactions').select('transfer_id, account_id, member_id, amount, show_id').eq('id', id).maybeSingle()
+  // An entry on a show that's already been split keeps its amount, show and whose money (the split used them);
+  // the name, category and date can still change.
+  let lockedToSplit = false
+  if (existing?.show_id) {
+    const { data: show } = await supabase.from('shows').select('split_at').eq('id', existing.show_id).maybeSingle()
+    if (show?.split_at) {
+      lockedToSplit = true
+      if (Number(existing.amount) !== Number(data.amount) || existing.show_id !== (data.show_id ?? null)
+        || (existing.member_id ?? null) !== (data.member_id ?? null) || (existing.account_id ?? null) !== (data.account_id ?? null)) {
+        return { error: 'This show has already been split, so the amount, show and whose money can’t change. You can still change the name, category and date.' }
+      }
+    }
+  }
+
+  const validationError = await validateTransactionWrite(supabase, data, lockedToSplit)
   if (validationError) return { error: validationError }
 
-  const { data: existing } = await supabase.from('finance_transactions').select('transfer_id, account_id').eq('id', id).maybeSingle()
   if (existing?.transfer_id) return { error: 'A move can’t be edited. Undo it and move the money again.' }
   if (existing?.account_id && !(await isApprover())) return { error: ACCOUNT_ONLY }
 

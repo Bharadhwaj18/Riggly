@@ -3,6 +3,8 @@ import { getBearerToken } from '@/lib/supabase/server'
 import * as shows from '@/actions/shows'
 import * as setlists from '@/actions/setlists'
 import * as songs from '@/actions/songs'
+import * as songReferences from '@/actions/song-references'
+import * as showDocuments from '@/actions/show-documents'
 import * as calendarEvents from '@/actions/calendar-events'
 import * as unavailability from '@/actions/unavailability'
 import * as tasks from '@/actions/tasks'
@@ -27,7 +29,7 @@ import * as account from '@/actions/account'
 
 // The phone app runs the same server actions as the website, so validation, notifications, push and approval
 // rules stay in one place. Only these modules are reachable, and only with a signed-in user's token.
-const MODULES: Record<string, Record<string, unknown>> = { shows, setlists, songs, calendarEvents, unavailability, tasks, notes, finance, pendingPayments, eventManagement, financeSettings, financeAccounts, financeTransfers, financeChecks, budgets, groups, recordings, workspace, profile, merch, merchKits, merchOnline, devicePush, account }
+const MODULES: Record<string, Record<string, unknown>> = { shows, setlists, songs, songReferences, showDocuments, calendarEvents, unavailability, tasks, notes, finance, pendingPayments, eventManagement, financeSettings, financeAccounts, financeTransfers, financeChecks, budgets, groups, recordings, workspace, profile, merch, merchKits, merchOnline, devicePush, account }
 
 export const dynamic = 'force-dynamic'
 
