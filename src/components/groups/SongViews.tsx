@@ -3,9 +3,8 @@ import { isVocalGroup } from '@/lib/vocal'
 
 import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { Eye, Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toaster'
 import { cn } from '@/lib/utils'
 import { saveGroupNotes } from '@/actions/groups'
@@ -34,17 +33,17 @@ interface Props {
 const CHART = 'chart'
 
 /** A song as each group sees it: the chord chart, or the group's own notes for this song. */
-export function SongViews({ songId, groups, myGroupIds, isAdmin, canEditSongs, notes, chart }: Props) {
+export function SongViews({ songId, groups, myGroupIds, canEditSongs, notes, chart }: Props) {
   const mine = groups.filter(g => myGroupIds.includes(g.id))
-  const others = isAdmin ? groups.filter(g => !myGroupIds.includes(g.id)) : []
   const [view, setView] = useState<string>(mine[0]?.id ?? CHART)
-  const found = groups.find(g => g.id === view) ?? null
+  // Everyone sees only what their own groups are given; there's no previewing other groups.
+  const found = mine.find(g => g.id === view) ?? null
   // A vocal group always gets its lyrics, whatever it's set to see.
   const active = found && isVocalGroup(found.name) ? { ...found, sees: 'notes' as const } : found
   const showChart = !active || active.sees === 'chart'
 
   // No groups for this person to see: the song looks as it always has.
-  if (!mine.length && !others.length) return <>{chart}</>
+  if (!mine.length) return <>{chart}</>
 
   return (
     <div className="min-w-0 space-y-3">
@@ -63,17 +62,6 @@ export function SongViews({ songId, groups, myGroupIds, isAdmin, canEditSongs, n
         </div>
       )}
 
-      {others.length > 0 && (
-        <label className="flex items-center gap-2 rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm">
-          <Eye className="h-4 w-4 shrink-0 text-gray-500" />
-          <span className="flex-1 font-semibold text-gray-600">Preview as</span>
-          <Select value={others.some(g => g.id === view) ? view : ''} onChange={e => setView(e.target.value || (mine[0]?.id ?? CHART))}
-            className="max-w-[55%] rounded-lg border border-brand-200 bg-white px-2 py-1 text-sm font-extrabold text-gray-900">
-            <option value="">Your view</option>
-            {others.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </Select>
-        </label>
-      )}
 
       {active?.sees === 'notes' && (
         <GroupNotes key={active.id} songId={songId} group={active} note={notes[active.id]}
