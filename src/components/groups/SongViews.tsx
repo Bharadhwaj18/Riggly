@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { Eye, ListMusic, Pencil, Plus } from 'lucide-react'
+import { Eye, Pencil, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toaster'
@@ -20,7 +20,7 @@ export interface NoteView {
 interface Props {
   songId: string
   groups: WorkspaceGroup[]
-  /** Groups the viewer is in. They get a tab each, opening on the first. */
+  /** Groups the viewer is in. They see only these groups' views (a tab each when more than one), opening on the first. */
   myGroupIds: string[]
   /** Owners and admins can preview any group's view. */
   isAdmin: boolean
@@ -45,16 +45,15 @@ export function SongViews({ songId, groups, myGroupIds, isAdmin, canEditSongs, n
 
   return (
     <div className="min-w-0 space-y-3">
-      {mine.length > 0 && (
+      {mine.length > 1 && (
         <div role="tablist" aria-label="View" className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-brand-100/70 p-1">
-          {[...mine, null].map(g => {
-            const id = g?.id ?? CHART
-            const on = view === id
+          {mine.map(g => {
+            const on = view === g.id
             return (
-              <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setView(id)}
+              <button key={g.id} type="button" role="tab" aria-selected={on} onClick={() => setView(g.id)}
                 className={cn('flex min-h-10 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-extrabold', on ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600')}>
-                {g ? <span aria-hidden className="h-2.5 w-2.5 rounded-[3px]" style={{ background: g.color }} /> : <ListMusic className="h-4 w-4" />}
-                {g ? g.name : 'Full chart'}
+                <span aria-hidden className="h-2.5 w-2.5 rounded-[3px]" style={{ background: g.color }} />
+                {g.name}
               </button>
             )
           })}
@@ -67,7 +66,7 @@ export function SongViews({ songId, groups, myGroupIds, isAdmin, canEditSongs, n
           <span className="flex-1 font-semibold text-gray-600">Preview as</span>
           <Select value={others.some(g => g.id === view) ? view : ''} onChange={e => setView(e.target.value || (mine[0]?.id ?? CHART))}
             className="max-w-[55%] rounded-lg border border-brand-200 bg-white px-2 py-1 text-sm font-extrabold text-gray-900">
-            <option value="">{mine.length ? 'Your view' : 'Full chart'}</option>
+            <option value="">Your view</option>
             {others.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
           </Select>
         </label>
@@ -75,7 +74,7 @@ export function SongViews({ songId, groups, myGroupIds, isAdmin, canEditSongs, n
 
       {active?.sees === 'notes' && (
         <GroupNotes key={active.id} songId={songId} group={active} note={notes[active.id]}
-          canEdit={canEditSongs || myGroupIds.includes(active.id)} onShowChart={() => setView(CHART)} />
+          canEdit={canEditSongs || myGroupIds.includes(active.id)} />
       )}
 
       <div hidden={!showChart}>{chart}</div>
@@ -83,12 +82,11 @@ export function SongViews({ songId, groups, myGroupIds, isAdmin, canEditSongs, n
   )
 }
 
-function GroupNotes({ songId, group, note, canEdit, onShowChart }: {
+function GroupNotes({ songId, group, note, canEdit }: {
   songId: string
   group: WorkspaceGroup
   note: NoteView | undefined
   canEdit: boolean
-  onShowChart: () => void
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -105,12 +103,6 @@ function GroupNotes({ songId, group, note, canEdit, onShowChart }: {
     setEditing(false)
     router.refresh()
   })
-
-  const chartLink = (
-    <button type="button" onClick={onShowChart} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-1 text-sm font-bold text-brand-700 hover:underline">
-      <ListMusic className="h-4 w-4" />Show the chord chart
-    </button>
-  )
 
   if (editing) {
     return (
@@ -142,7 +134,6 @@ function GroupNotes({ songId, group, note, canEdit, onShowChart }: {
             </button>
           )}
         </div>
-        {chartLink}
       </div>
     )
   }
@@ -164,7 +155,6 @@ function GroupNotes({ songId, group, note, canEdit, onShowChart }: {
         </div>
         <p className="whitespace-pre-wrap break-words font-mono text-[14px] leading-7 text-gray-900">{note!.content}</p>
       </div>
-      {chartLink}
     </div>
   )
 }
