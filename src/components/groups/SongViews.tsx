@@ -1,4 +1,5 @@
 'use client'
+import { isVocalGroup } from '@/lib/vocal'
 
 import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
@@ -37,7 +38,9 @@ export function SongViews({ songId, groups, myGroupIds, isAdmin, canEditSongs, n
   const mine = groups.filter(g => myGroupIds.includes(g.id))
   const others = isAdmin ? groups.filter(g => !myGroupIds.includes(g.id)) : []
   const [view, setView] = useState<string>(mine[0]?.id ?? CHART)
-  const active = groups.find(g => g.id === view) ?? null
+  const found = groups.find(g => g.id === view) ?? null
+  // A vocal group always gets its lyrics, whatever it's set to see.
+  const active = found && isVocalGroup(found.name) ? { ...found, sees: 'notes' as const } : found
   const showChart = !active || active.sees === 'chart'
 
   // No groups for this person to see: the song looks as it always has.
@@ -94,12 +97,14 @@ function GroupNotes({ songId, group, note, canEdit }: {
   const [draft, setDraft] = useState('')
   const [pending, startTransition] = useTransition()
   const hasNotes = !!note?.content.trim()
+  // A vocal group's notes are the song's lyrics: written and read as words, and shown in the app's stage mode.
+  const lyrics = isVocalGroup(group.name)
 
   const startEditing = () => { setDraft(note?.content ?? ''); setEditing(true) }
   const save = () => startTransition(async () => {
     const res = await saveGroupNotes(songId, group.id, draft)
     if (res.error) { toast(res.error, 'error'); return }
-    toast(`${group.name} notes saved`, 'success')
+    toast(lyrics ? 'Lyrics saved' : `${group.name} notes saved`, 'success')
     setEditing(false)
     router.refresh()
   })
@@ -107,13 +112,13 @@ function GroupNotes({ songId, group, note, canEdit }: {
   if (editing) {
     return (
       <div className="animate-fade-in space-y-3 rounded-2xl border border-brand-200 bg-white p-3">
-        <div className="flex items-center justify-between"><GroupTag group={group} /><span className="text-xs font-semibold text-gray-500">Everyone in {group.name} sees this</span></div>
-        <textarea autoFocus value={draft} onChange={e => setDraft(e.target.value)} maxLength={MAX_GROUP_NOTES} aria-label={`${group.name} notes`}
-          placeholder={'Write it section by section, e.g.\nIntro  : 4 bars, rim click\nVerse  : half-time feel\nChorus : open hat on 2 and 4'}
-          className="min-h-[240px] w-full resize-y rounded-xl border border-brand-200 bg-white p-3 font-mono text-[13px] leading-relaxed text-gray-900 placeholder-gray-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/30" />
+        <div className="flex items-center justify-between"><GroupTag group={group} /><span className="text-xs font-semibold text-gray-500">{lyrics ? 'Vocals see these in stage mode' : `Everyone in ${group.name} sees this`}</span></div>
+        <textarea autoFocus value={draft} onChange={e => setDraft(e.target.value)} maxLength={MAX_GROUP_NOTES} aria-label={lyrics ? 'Lyrics' : `${group.name} notes`}
+          placeholder={lyrics ? 'Paste or type the lyrics. Put each section name on its own line, e.g.\n[Verse 1]\n…\n[Chorus]\n…' : 'Write it section by section, e.g.\nIntro  : 4 bars, rim click\nVerse  : half-time feel\nChorus : open hat on 2 and 4'}
+          className={`min-h-[240px] w-full resize-y rounded-xl border border-brand-200 bg-white p-3 ${lyrics ? 'text-base leading-7' : 'font-mono text-[13px] leading-relaxed'} text-gray-900 placeholder-gray-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-400/30`} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-          <Button type="button" onClick={save} loading={pending}>Save notes</Button>
+          <Button type="button" onClick={save} loading={pending}>{lyrics ? 'Save lyrics' : 'Save notes'}</Button>
         </div>
       </div>
     )
@@ -124,13 +129,13 @@ function GroupNotes({ songId, group, note, canEdit }: {
       <div className="space-y-2">
         <div className="flex flex-col items-center gap-2.5 rounded-2xl border-2 border-dashed border-brand-200 px-4 py-6 text-center">
           <GroupTag group={group} />
-          <p className="font-extrabold text-gray-900">No {group.name} notes for this song yet</p>
+          <p className="font-extrabold text-gray-900">{lyrics ? 'No lyrics for this song yet' : `No ${group.name} notes for this song yet`}</p>
           <p className="max-w-xs text-sm text-gray-500">
-            {canEdit ? `Write what ${group.name} plays or sings, section by section. Everyone in ${group.name} will see it here.` : `Someone in ${group.name} can add them.`}
+            {lyrics ? (canEdit ? 'Add them here and vocals will see them in stage mode on the app.' : `Someone in ${group.name} can add them.`) : canEdit ? `Write what ${group.name} plays or sings, section by section. Everyone in ${group.name} will see it here.` : `Someone in ${group.name} can add them.`}
           </p>
           {canEdit && (
             <button type="button" onClick={startEditing} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-extrabold text-white hover:bg-brand-700">
-              <Plus className="h-4 w-4" />Write the {group.name} notes
+              <Plus className="h-4 w-4" />{lyrics ? 'Add the lyrics' : `Write the ${group.name} notes`}
             </button>
           )}
         </div>
@@ -147,13 +152,13 @@ function GroupNotes({ songId, group, note, canEdit }: {
             {note?.updatedByName ? `Edited by ${note.updatedByName} · ` : ''}{new Date(note!.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}
           </span>
           {canEdit && (
-            <button type="button" onClick={startEditing} aria-label={`Edit the ${group.name} notes`}
+            <button type="button" onClick={startEditing} aria-label={lyrics ? 'Edit the lyrics' : `Edit the ${group.name} notes`}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-brand-50 hover:text-gray-800">
               <Pencil className="h-4 w-4" />
             </button>
           )}
         </div>
-        <p className="whitespace-pre-wrap break-words font-mono text-[14px] leading-7 text-gray-900">{note!.content}</p>
+        <p className={`whitespace-pre-wrap break-words text-gray-900 ${lyrics ? 'text-[17px] leading-8' : 'font-mono text-[14px] leading-7'}`}>{note!.content}</p>
       </div>
     </div>
   )
