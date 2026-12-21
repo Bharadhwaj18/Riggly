@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Search, ShieldCheck } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Chip } from '@/components/ui/Chip'
+import { CopyText } from '@/components/ui/Copy'
 import { cn } from '@/lib/utils'
 import type { AdminUser } from '@/lib/admin-data'
 
@@ -57,7 +58,7 @@ export function AdminUsers({ users }: { users: AdminUser[] }) {
                       {u.name || 'No name yet'}
                       {u.isAdmin && <ShieldCheck className="h-4 w-4 text-brand-600" aria-label="Platform admin" />}
                     </span>
-                    <span className="block truncate text-xs text-gray-500">{u.email}{!u.confirmed && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">Not confirmed</span>}</span>
+                    <span className="block text-xs text-gray-500">{u.email ? <CopyText value={u.email} what="Email" /> : null}{!u.confirmed && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">Not confirmed</span>}</span>
                   </td>
                   <td className="md:px-4 md:py-3">
                     {u.workspaces.length === 0 ? <span className="text-xs text-gray-400">None</span> : (

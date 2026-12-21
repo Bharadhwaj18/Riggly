@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { ChevronLeft, Pencil, Phone, Mail, User, CalendarDays, MapPin } from 'lucide-react'
 import { getCachedEventManagementCompany, getCachedShows } from '@/lib/data'
 import { Button } from '@/components/ui/Button'
+import { CopyText } from '@/components/ui/Copy'
+import { phoneForCopy } from '@/lib/copy'
 import { DeleteEventManagementButton } from '@/components/event-management/DeleteEventManagementButton'
 
 interface Props {
@@ -33,7 +35,7 @@ export default async function EventManagementDetailPage({ params }: Props) {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{company.name}</h1>
           {company.base_location && (
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-500"><MapPin className="h-4 w-4" />{company.base_location}</p>
+            <div className="mt-1 flex items-center gap-1.5 text-sm text-gray-500"><MapPin className="h-4 w-4 shrink-0" /><CopyText value={company.base_location} what="Location" /></div>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -49,13 +51,13 @@ export default async function EventManagementDetailPage({ params }: Props) {
         {company.contact_name || company.contact_phone || company.contact_email ? (
           <dl className="space-y-2 text-sm">
             {company.contact_name && (
-              <div className="flex items-center gap-2"><User className="h-4 w-4 text-gray-400" /><dd className="font-medium text-gray-800">{company.contact_name}</dd></div>
+              <div className="flex items-center gap-2"><User className="h-4 w-4 text-gray-400" /><dd className="min-w-0 font-medium text-gray-800"><CopyText value={company.contact_name} what="Name" /></dd></div>
             )}
             {company.contact_phone && (
-              <div className="flex items-center gap-2"><Phone className="h-4 w-4 text-gray-400" /><dd className="font-medium text-gray-800">{company.contact_phone}</dd></div>
+              <div className="flex items-center gap-2"><Phone className="h-4 w-4 text-gray-400" /><dd className="min-w-0 font-medium text-gray-800"><CopyText value={phoneForCopy(company.contact_phone)} what="Phone number">{company.contact_phone}</CopyText></dd></div>
             )}
             {company.contact_email && (
-              <div className="flex items-center gap-2"><Mail className="h-4 w-4 text-gray-400" /><dd className="font-medium text-gray-800">{company.contact_email}</dd></div>
+              <div className="flex items-center gap-2"><Mail className="h-4 w-4 text-gray-400" /><dd className="min-w-0 font-medium text-gray-800"><CopyText value={company.contact_email} what="Email" /></dd></div>
             )}
           </dl>
         ) : (

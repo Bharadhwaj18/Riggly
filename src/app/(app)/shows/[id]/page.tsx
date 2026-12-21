@@ -7,6 +7,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getCachedShow, getCachedAllProfiles, getCachedUser, getCachedEventManagementCompany, getCachedFinanceSettings } from '@/lib/data'
 import { formatMoney } from '@/lib/finance/settings'
 import { Button } from '@/components/ui/Button'
+import { CopyText } from '@/components/ui/Copy'
+import { phoneForCopy } from '@/lib/copy'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { StatusPill, type PillTone } from '@/components/ui/StatusPill'
 import { ShowStatusMenu } from '@/components/shows/ShowStatusMenu'
@@ -100,7 +102,7 @@ export default async function ShowDetailPage({ params }: Props) {
   const merchWaiting = (merchSales ?? []).filter(s => s.status === 'pending').reduce((n, s) => n + saleTakings(s), 0)
 
   const today = todayISO()
-  const venueLine = [show.venue, show.show_date ? countdownLabel(show.show_date, today) : null].filter(Boolean).join(' · ')
+  const countdown = show.show_date ? countdownLabel(show.show_date, today) : null
 
   // Where this gig is in its life, from the real fields.
   const booked = !show.booking_status || BOOKED.includes(show.booking_status)
@@ -127,10 +129,11 @@ export default async function ShowDetailPage({ params }: Props) {
           {show.show_date && <DateTile date={show.show_date} tone="strong" size="lg" />}
           <div className="min-w-0">
             <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">{show.title}</h1>
-            {venueLine && (
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-500">
-                {show.venue && <MapPin className="h-4 w-4 shrink-0" />}{venueLine}
-              </p>
+            {(show.venue || countdown) && (
+              <div className="mt-1 flex items-center gap-1.5 text-sm text-gray-500">
+                {show.venue && <MapPin className="h-4 w-4 shrink-0" />}
+                <span className="min-w-0">{show.venue && <CopyText value={show.venue} what="Venue" />}{show.venue && countdown ? ' · ' : ''}{countdown}</span>
+              </div>
             )}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <ShowStatusMenu key={show.booking_status ?? 'none'} showId={id} status={show.booking_status} canEdit={canEditShow} showNext />
@@ -290,9 +293,9 @@ export default async function ShowDetailPage({ params }: Props) {
                     </Link>
                   ) : 'Direct booking'}
                 </Row>
-                {show.poc_name && <Row label={<><User className="h-3.5 w-3.5" />Contact</>}>{show.poc_name}</Row>}
-                {show.poc_phone && <Row label={<><Phone className="h-3.5 w-3.5" />Phone</>}>{show.poc_phone}</Row>}
-                {show.poc_email && <Row label={<><Mail className="h-3.5 w-3.5" />Email</>}>{show.poc_email}</Row>}
+                {show.poc_name && <Row label={<><User className="h-3.5 w-3.5" />Contact</>}><CopyText value={show.poc_name} what="Name" /></Row>}
+                {show.poc_phone && <Row label={<><Phone className="h-3.5 w-3.5" />Phone</>}><CopyText value={phoneForCopy(show.poc_phone)} what="Phone number">{show.poc_phone}</CopyText></Row>}
+                {show.poc_email && <Row label={<><Mail className="h-3.5 w-3.5" />Email</>}><CopyText value={show.poc_email} what="Email" /></Row>}
               </dl>
               {(show.poc_phone || show.poc_email) && (
                 <div className="mt-4 flex gap-2">
@@ -316,7 +319,7 @@ export default async function ShowDetailPage({ params }: Props) {
             <p className="font-display text-3xl font-bold text-gray-900">{show.fee != null ? fmt(show.fee) : '—'}</p>
             <p className="mt-0.5 text-xs text-gray-500">{show.tds_applicable ? 'Amount received' : 'Quoted fee'}</p>
             {show.payment_reference && (
-              <dl className="mt-3"><Row label="Reference">{show.payment_reference}</Row></dl>
+              <dl className="mt-3"><Row label="Reference"><CopyText value={show.payment_reference} what="Payment reference" /></Row></dl>
             )}
           </section>
 

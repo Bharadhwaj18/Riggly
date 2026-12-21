@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { AlertTriangle, Mail, MapPin, Phone, Truck, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
+import { CopyButton, CopyText } from '@/components/ui/Copy'
 import { Input } from '@/components/ui/Input'
 import { Label } from '@/components/ui/Label'
 import { Modal } from '@/components/ui/Modal'
@@ -13,6 +14,7 @@ import { StatusPill, type PillTone } from '@/components/ui/StatusPill'
 import { useToast } from '@/components/ui/Toaster'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { formatDateDMY } from '@/lib/dates'
+import { orderDetails, phoneForCopy, shippingLabel } from '@/lib/copy'
 import { cancelOnlineOrder, shipOnlineOrder } from '@/actions/merch-online'
 import type { Database } from '@/types/database'
 
@@ -50,17 +52,19 @@ export function OnlineOrders({ orders, canAct }: { orders: OnlineOrder[]; canAct
         <Chip active={filter === 'cancelled'} onClick={() => setFilter('cancelled')}>Cancelled</Chip>
         <Chip active={filter === 'all'} onClick={() => setFilter('all')}>All ({orders.length})</Chip>
       </div>
+      {filter === 'paid' && shown.length > 1 && (
+        <CopyButton value={shown.map(shippingLabel).join('\n\n')} label={`Copy all ${shown.length} addresses`} />
+      )}
       {shown.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Nothing here.</p>}
       <ul className="space-y-3">
         {shown.map(o => {
           const pill = STATUS[o.status] ?? STATUS.paid
-          const place = [o.address, o.city, o.state, o.pincode].filter(Boolean).join(', ')
           return (
             <li key={o.id} className="rounded-2xl border border-brand-200 bg-white p-4 shadow-sm">
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-gray-900">{o.customer_name}</p>
-                  <p className="text-xs text-gray-500">#{o.website_order_id.slice(0, 8)} · paid {dayOf(o.paid_at)}</p>
+                  <CopyText value={o.customer_name} what="Name" className="font-semibold text-gray-900" />
+                  <p className="text-xs text-gray-500"><CopyText value={o.website_order_id.slice(0, 8)} what="Order number">#{o.website_order_id.slice(0, 8)}</CopyText> · paid {dayOf(o.paid_at)}</p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className="text-sm font-bold tabular-nums text-gray-900">{money(Number(o.total))}</span>
@@ -78,12 +82,44 @@ export function OnlineOrders({ orders, canAct }: { orders: OnlineOrder[]; canAct
               </ul>
 
               <div className="mt-3 space-y-1 text-xs text-gray-600">
-                {place && <p className="flex gap-1.5"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{place}</span></p>}
-                {o.phone && <p className="flex gap-1.5"><Phone className="h-3.5 w-3.5 shrink-0" /><a className="underline" href={`tel:${o.phone}`}>{o.phone}</a></p>}
-                {o.email && <p className="flex gap-1.5"><Mail className="h-3.5 w-3.5 shrink-0" /><a className="min-w-0 break-all underline" href={`mailto:${o.email}`}>{o.email}</a></p>}
-                {o.payment_ref && <p className="break-all">PhonePe payment {o.payment_ref}</p>}
-                {o.status === 'shipped' && <p className="flex gap-1.5"><Truck className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-all">Shipped {o.shipped_at ? dayOf(o.shipped_at) : ''}{o.tracking_number ? ` · tracking ${o.tracking_number}` : ''}</span></p>}
+                {(o.address || o.city || o.state || o.pincode) && (
+                  <div className="flex gap-2.5">
+                    <MapPin className="mt-1.5 h-3.5 w-3.5 shrink-0" />
+                    <div className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+                      {o.address && <span className="w-full"><CopyText value={o.address} what="Address" /></span>}
+                      {o.city && <CopyText value={o.city} what="City" />}
+                      {o.state && <CopyText value={o.state} what="State" />}
+                      {o.pincode && <CopyText value={o.pincode} what="Pincode" />}
+                    </div>
+                  </div>
+                )}
+                {o.phone && (
+                  <div className="flex items-center gap-2.5">
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1"><CopyText value={phoneForCopy(o.phone)} what="Phone number">{o.phone}</CopyText></span>
+                    <a className="shrink-0 px-1 py-1 font-bold text-brand-600 hover:underline" href={`tel:${o.phone}`}>Call</a>
+                  </div>
+                )}
+                {o.email && (
+                  <div className="flex items-center gap-2.5">
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1"><CopyText value={o.email} what="Email" /></span>
+                    <a className="shrink-0 px-1 py-1 font-bold text-brand-600 hover:underline" href={`mailto:${o.email}`}>Email</a>
+                  </div>
+                )}
+                {o.payment_ref && <CopyText value={o.payment_ref} what="Payment reference">PhonePe payment {o.payment_ref}</CopyText>}
+                {o.status === 'shipped' && (
+                  <div className="flex items-center gap-2.5">
+                    <Truck className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0">Shipped {o.shipped_at ? dayOf(o.shipped_at) : ''}{o.tracking_number && <> · <CopyText value={o.tracking_number} what="Tracking number">tracking {o.tracking_number}</CopyText></>}</span>
+                  </div>
+                )}
                 {o.status === 'cancelled' && <p className="flex gap-1.5"><XCircle className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">Cancelled {o.cancelled_at ? dayOf(o.cancelled_at) : ''}{o.cancel_reason ? ` · ${o.cancel_reason}` : ''}</span></p>}
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <CopyButton value={shippingLabel(o)} label="Copy for shipping" />
+                <CopyButton value={orderDetails(o, linesOf(o))} label="Copy all" />
               </div>
 
               {o.stock_short && o.status !== 'cancelled' && (
