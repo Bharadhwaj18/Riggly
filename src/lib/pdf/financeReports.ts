@@ -29,8 +29,8 @@ function fmt(n: number) {
 function signed(n: number) {
   return `${n >= 0 ? '+' : '-'} ${fmt(n)}`
 }
-function today() {
-  return new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: IST_TIME_ZONE })
+function today(at: Date = new Date()) {
+  return at.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: IST_TIME_ZONE })
 }
 
 export interface StatementRow { date: string; member: string; description: string; amount: number }
@@ -124,14 +124,17 @@ export function buildSplitReportPdf(
   totalNet: number,
   totalBandFund: number,
   allBalances: BandFundBalance[],
-  money?: ReportMoney
+  money?: ReportMoney,
+  /** When the split was confirmed. Split history passes it, so a report downloaded later is the same document. */
+  splitAt?: string
 ) {
   applyReportMoney(money)
   const rule = money?.ruleText ?? `${bandPct}% to the ${fund}, then the rest equally among everyone who played`
   const zero = fmt(0)
+  const madeOn = splitAt ? new Date(splitAt) : new Date()
   const pdf = new PdfDoc({
     title: `${APP_NAME} Split Report`,
-    subtitleLines: [showTitles.join(', '), `${fund} ${bandPct}% · Generated ${today()}`],
+    subtitleLines: [showTitles.join(', '), `${fund} ${bandPct}% · Generated ${today(madeOn)}`],
     footerNote: `${APP_NAME} Split Report`,
   })
 
@@ -334,7 +337,7 @@ export function buildSplitReportPdf(
   pdf.keyValueRow(fund, fmt(totalBandFund), { valueColor: COLORS.accentDark })
   pdf.keyValueRow('To artists', fmt(totalNet - totalBandFund))
 
-  pdf.save(`${APP_SLUG}-split-${todayISO()}.pdf`)
+  pdf.save(`${APP_SLUG}-split-${madeOn.toLocaleDateString('en-CA', { timeZone: IST_TIME_ZONE })}.pdf`)
 }
 
 // ---- Grouped report (Finance → Reports) ---------------------------------

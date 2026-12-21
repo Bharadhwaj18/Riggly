@@ -94,7 +94,7 @@ export function SplitHistoryList({ runs, unpaidPendingIds }: Props) {
   const downloadReport = (run: SplitRun) => {
     const r = run.report
     if (!r) return
-    buildSplitReportPdf(r.showTitles, r.bandPct, r.shows, r.rows, r.totalNet, r.totalBandFund, r.allBalances, { currency: r.currency ?? 'INR', fundName: r.fundName ?? 'Band Fund', ruleText: r.ruleText })
+    buildSplitReportPdf(r.showTitles, r.bandPct, r.shows, r.rows, r.totalNet, r.totalBandFund, r.allBalances, { currency: r.currency ?? 'INR', fundName: r.fundName ?? 'Band Fund', ruleText: r.ruleText }, run.created_at)
   }
 
   return (
