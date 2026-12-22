@@ -8,7 +8,8 @@ export interface Stroke { t: Tool; c: string; w: number; p: number[] }
 export interface Drawing { id: string; h: number; strokes: Stroke[] }
 
 export const DRAW_W = 1000
-export const INK = ['#f2f2f2', '#1f1f1f', '#e5484d', '#3e8ef7', '#30a46c', '#f5a524']
+// The first ink is white on a dark note and black on a light one; older black ink (#1f1f1f) still swaps too.
+export const INK = ['#f2f2f2', '#8e4ec6', '#e5484d', '#3e8ef7', '#30a46c', '#f5a524']
 export const TOOL_WIDTH: Record<Tool, number> = { pen: 4, marker: 10, highlighter: 26 }
 export const toolOpacity = (t: Tool) => (t === 'highlighter' ? 0.35 : 1)
 
@@ -40,6 +41,15 @@ export function inkFor(c: string, dark: boolean): string {
   if (c === '#f2f2f2' && !dark) return '#1f1f1f'
   if (c === '#1f1f1f' && dark) return '#f2f2f2'
   return c
+}
+
+/** The band of the page that has ink, with a little margin, so a drawing shows without empty space above and below. */
+export function inkBand(d: Drawing): { y: number; h: number } {
+  let lo = Infinity, hi = -Infinity
+  for (const s of d.strokes) for (let i = 1; i < s.p.length; i += 2) { lo = Math.min(lo, s.p[i] - s.w); hi = Math.max(hi, s.p[i] + s.w) }
+  if (!isFinite(lo)) return { y: 0, h: d.h }
+  const y = Math.max(0, lo - 40), end = Math.min(d.h, hi + 40)
+  return { y, h: Math.max(120, end - y) }
 }
 
 export const newDrawingId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
