@@ -111,7 +111,7 @@ function ShowRow({ s, net, setlist, today, agency, mode, strong, canEdit }: {
           </>
         ) : (
           <>
-            <span className="text-sm font-bold text-gray-900">{fmt(net)}</span>
+            <span className="text-sm font-bold text-gray-900">{net < 0 ? '−' : ''}{fmt(net)}</span>
             <StatusPill tone={isSplit ? 'green' : 'amber'}>{isSplit ? 'Split' : 'Unsplit'}</StatusPill>
           </>
         )}

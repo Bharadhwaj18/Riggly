@@ -210,7 +210,7 @@ export default async function ShowDetailPage({ params }: Props) {
           <section className={card}>
             <div className="mb-3 flex items-center justify-between">
               <SectionLabel className="flex items-center gap-2"><Wallet className="h-4 w-4" /> Finance</SectionLabel>
-              <span className="font-display text-lg font-bold text-gray-900">{fmt(net)}</span>
+              <span className="font-display text-lg font-bold text-gray-900">{net < 0 ? '−' : ''}{fmt(net)}</span>
             </div>
 
             {(txns ?? []).length > 0 ? (
