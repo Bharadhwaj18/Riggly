@@ -28,7 +28,11 @@ export function AddSongToSetlistModal({ setlistId, allSongs, currentSongIds, ava
   const [creating, setCreating] = useState(false)
   const [addedIds, setAddedIds] = useState<string[]>(currentSongIds)
   const [localSongs, setLocalSongs] = useState<Song[]>(allSongs)
-  const [selectedSection, setSelectedSection] = useState<string | null>(availableSections[0] ?? null)
+  // Songs go to the end of the list, so the last section is the natural default.
+  const [selectedSection, setSelectedSection] = useState<string | null>(availableSections.at(-1) ?? null)
+  const [sections, setSections] = useState(availableSections)
+  const [naming, setNaming] = useState<string | null>(null)
+  const applyNewSection = () => { const n = naming?.trim(); if (n) { setSections(p => (p.includes(n) ? p : [...p, n])); setSelectedSection(n) } setNaming(null) }
   const [, startTransition] = useTransition()
   const toast = useToast()
 
@@ -120,38 +124,6 @@ export function AddSongToSetlistModal({ setlistId, allSongs, currentSongIds, ava
       </Button>
 
       <Modal open={open} onOpenChange={setOpen} title="Add Songs to Setlist" className="max-w-xl">
-        {/* Section picker — only shown when the setlist has sections */}
-        {availableSections.length > 0 && (
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-gray-500">Add to:</span>
-            {availableSections.map(sec => (
-              <button
-                key={sec}
-                onClick={() => setSelectedSection(sec)}
-                className={cn(
-                  'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                  selectedSection === sec
-                    ? 'bg-brand-400 text-white'
-                    : 'bg-brand-100 text-brand-700 hover:bg-brand-200'
-                )}
-              >
-                {sec}
-              </button>
-            ))}
-            <button
-              onClick={() => setSelectedSection(null)}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                selectedSection === null
-                  ? 'bg-gray-700 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              )}
-            >
-              No section
-            </button>
-          </div>
-        )}
-
         {/* Search */}
         <div className="relative mb-4">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-300" />
@@ -239,6 +211,25 @@ export function AddSongToSetlistModal({ setlistId, allSongs, currentSongIds, ava
 
           {scored.length === 0 && q && !exactMatch && (
             <p className="py-4 text-center text-xs text-gray-400">No similar songs found</p>
+          )}
+        </div>
+
+        {/* Which section the songs go into: one click for any section in this setlist, or name a new one. */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-brand-100 pt-3">
+          <span className="text-xs font-medium text-gray-500">Add to section:</span>
+          {[...sections, null].map(sec => (
+            <button key={sec ?? '-'} type="button" onClick={() => { setSelectedSection(sec); setNaming(null) }}
+              className={cn('rounded-full px-3 py-1 text-xs font-medium transition-colors', naming === null && selectedSection === sec ? 'bg-brand-400 text-white' : 'bg-brand-100 text-brand-700 hover:bg-brand-200')}>
+              {sec ?? 'No section'}
+            </button>
+          ))}
+          {naming === null ? (
+            <button type="button" onClick={() => setNaming('')} className="flex items-center gap-1 rounded-full border border-dashed border-brand-300 px-3 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">
+              <Plus className="h-3 w-3" /> New section
+            </button>
+          ) : (
+            <input autoFocus value={naming} onChange={e => setNaming(e.target.value)} onBlur={applyNewSection} onKeyDown={e => { if (e.key === 'Enter') applyNewSection(); if (e.key === 'Escape') setNaming(null) }}
+              placeholder="Section name, e.g. Encore" className="w-44 rounded-full border border-brand-400 px-3 py-1 text-xs focus:outline-none" />
           )}
         </div>
 
