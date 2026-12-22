@@ -5,8 +5,10 @@ import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import {
   ChevronLeft, ChevronRight, ListMusic, Minus, Pencil, Plus, RotateCcw, Save,
-  SlidersHorizontal, StickyNote, X, ArrowDownToLine, Moon, Sun,
+  SlidersHorizontal, StickyNote, X, ArrowDownToLine, Moon, Sun, Guitar, Mic,
 } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { isVocalGroup } from '@/lib/vocal'
 import { useFullscreen } from '@/hooks/useFullscreen'
 import { useSwipe } from '@/lib/use-swipe'
 import { transposeKey } from '@/lib/chords/transposer'
@@ -52,10 +54,15 @@ const PAGE_PAD_Y = 16
 // Zoom (text size) is kept on this phone only, for each song: a song with long lines can be zoomed out without
 // changing the others, and each band member's own phone keeps their own. A song never zoomed uses the last size set.
 const PREF_FONT = 'stage-font-size'
-const songFontKey = (songId: string) => `stage-font-size:${songId}`
+// Lyrics keep their own text size, apart from chords (same keys as the app).
+const PREF_LYRICS_FONT = 'stage-lyrics-size'
+/** 'lyrics' or 'chords' once someone picks one; until then vocalists get lyrics and everyone else chords. */
+const PREF_MODE = 'stage-mode'
+const fontPref = (lyrics: boolean) => (lyrics ? PREF_LYRICS_FONT : PREF_FONT)
+const songFontKey = (songId: string, lyrics = false) => `${fontPref(lyrics)}:${songId}`
 const validFont = (v: string) => { const n = Number(v); return n >= FONT_MIN && n <= FONT_MAX ? n : null }
-const readFont = (songId: string | undefined) =>
-  readPref(songId ? songFontKey(songId) : PREF_FONT, readPref(PREF_FONT, 26, validFont), validFont)
+const readFont = (songId: string | undefined, lyrics = false) =>
+  readPref(songId ? songFontKey(songId, lyrics) : fontPref(lyrics), readPref(fontPref(lyrics), lyrics ? 30 : 26, validFont), validFont)
 const PREF_THEME = 'stage-theme'
 
 // Fixed palettes, deliberately independent of the app's light/dark theme.
@@ -118,6 +125,10 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
   const [layoutTick, setLayoutTick] = useState(0)
   const [draftDoc, setDraftDoc] = useState<ChartDoc>(() => chordProToDoc(''))
   const [saving, startSaving] = useTransition()
+  // What your groups give you: a vocalist gets their vocal group's words for each song, a player the chords,
+  // and someone in both gets the switch. Worked out after opening; chords show until then.
+  const [access, setAccess] = useState<{ vocalist: boolean; player: boolean; lyricsBySong: Record<string, string> } | null>(null)
+  const [lyrics, setLyrics] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
   const areaRef = useRef<HTMLDivElement>(null)
@@ -133,8 +144,11 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
   const prev = idx > 0 ? songs[idx - 1] : null
   const next = idx < total - 1 ? songs[idx + 1] : null
   const currentKey = semitones === 0 ? song.song_key : transposeKey(song.song_key, semitones)
+  const lyricsText = lyrics ? access?.lyricsBySong[song.id] ?? '' : ''
+  const canSwitch = !!access?.vocalist && !!access?.player
   // The song's sections as cards, the same blocks (names, colours) as on the song page.
   const sections = useMemo(() => {
+    if (lyrics) return toLyricSections(lyricsText)
     const doc = chordProToDoc(song.chord_chart)
     // A heading with nothing under it joins the unnamed section after it, so they're one card.
     return mergeHeadingOnlySections(doc.blocks
@@ -149,7 +163,44 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
         }
       })
       .filter(s => s.heading || s.html))
-  }, [song.chord_chart, semitones])
+  }, [song.chord_chart, semitones, lyrics, lyricsText])
+  const hasText = lyrics ? !!lyricsText.trim() : !!song.chord_chart.trim()
+
+  // Your groups in this song's workspace, and your vocal group's words for each song in the list.
+  const songIds = initialSongs.map(s => s.id).join(',')
+  useEffect(() => {
+    let gone = false
+    ;(async () => {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      const ids = songIds.split(',').filter(Boolean)
+      if (!user || !ids.length) return
+      const { data: one } = await supabase.from('songs').select('workspace_id').eq('id', ids[0]).maybeSingle()
+      const ws = one?.workspace_id
+      if (!ws) return
+      const [{ data: mine }, { data: groups }] = await Promise.all([
+        supabase.from('workspace_group_members').select('group_id').eq('workspace_id', ws).eq('user_id', user.id),
+        supabase.from('workspace_groups').select('id, name').eq('workspace_id', ws),
+      ])
+      const myGroups = (groups ?? []).filter(g => (mine ?? []).some(m => m.group_id === g.id))
+      const vocal = myGroups.filter(g => isVocalGroup(g.name))
+      const lyricsBySong: Record<string, string> = {}
+      if (vocal.length) {
+        const { data: notes } = await supabase.from('song_group_notes').select('song_id, group_id, content').in('song_id', ids).in('group_id', vocal.map(g => g.id))
+        for (const g of vocal) for (const n of notes ?? []) if (n.group_id === g.id && n.content.trim() && !lyricsBySong[n.song_id]) lyricsBySong[n.song_id] = n.content
+      }
+      if (gone) return
+      const vocalist = vocal.length > 0
+      const player = !myGroups.length || myGroups.some(g => !isVocalGroup(g.name))
+      const picked = readPref<boolean | null>(PREF_MODE, null, v => (v === 'lyrics' ? true : v === 'chords' ? false : null))
+      const mode = vocalist && player ? picked ?? true : vocalist
+      setAccess({ vocalist, player, lyricsBySong })
+      setLyrics(mode)
+      if (mode) setFontSize(readFont(songs[idx]?.id, true))
+    })()
+    return () => { gone = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songIds])
 
   // Mount: portal target, fullscreen, keep the screen awake.
   useEffect(() => {
@@ -208,12 +259,12 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
     setDir(i > idx ? 1 : -1)
     setIdx(i)
     setSemitones(0)
-    setFontSize(readFont(songs[i]?.id))
+    setFontSize(readFont(songs[i]?.id, lyrics))
     anchor.current = { section: 0, offset: 0 }
     openOnLast.current = onLastPage
     setPage(0)
     setSheet(null)
-  }, [songs, idx])
+  }, [songs, idx, lyrics])
 
   const pageCount = Math.max(1, pages.length)
   const onFirstPage = page <= 0
@@ -245,8 +296,14 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
     const n = Math.min(FONT_MAX, Math.max(FONT_MIN, fontSize + delta))
     if (n === fontSize) { toast(delta > 0 ? 'That’s as big as the text goes.' : 'That’s as small as the text goes.', 'info'); return }
     setFontSize(n)
-    writePref(songFontKey(song.id), String(n))
-    writePref(PREF_FONT, String(n))
+    writePref(songFontKey(song.id, lyrics), String(n))
+    writePref(fontPref(lyrics), String(n))
+  }
+  const changeMode = (l: boolean) => {
+    if (l === lyrics) return
+    setLyrics(l)
+    writePref(PREF_MODE, l ? 'lyrics' : 'chords')
+    setFontSize(readFont(song.id, l))
   }
   const changeTheme = (t: StageTheme) => { setTheme(t); writePref(PREF_THEME, t) }
 
@@ -372,7 +429,7 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
 
       {/* The chart: one screen-sized page of section cards at a time, no scrolling. */}
       <div ref={areaRef} {...swipe} onClick={onAreaClick} className="stage-sheet relative min-h-0 flex-1 overflow-hidden">
-        {song.chord_chart.trim() ? (
+        {hasText ? (
           <>
             {/* Every card, measured off-screen at the real width and text size, to work out the pages. */}
             <div ref={measureRef} aria-hidden className="pointer-events-none invisible absolute inset-x-0 top-0 mx-auto max-w-4xl px-4 sm:px-8">
@@ -385,10 +442,27 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-[var(--stage-muted)]">
-            <p className="text-lg">No chart for this song yet.</p>
-            <button type="button" onClick={e => { e.stopPropagation(); openEditor() }} className="rounded-xl bg-[var(--stage-accent)] px-5 py-3 font-bold text-[var(--stage-accent-fg)]">Add it now</button>
+            <p className="text-lg">{lyrics ? 'No lyrics for this song yet.' : 'No chart for this song yet.'}</p>
+            {lyrics ? <p className="text-sm">Your vocal group adds them on the song page.</p> : <button type="button" onClick={e => { e.stopPropagation(); openEditor() }} className="rounded-xl bg-[var(--stage-accent)] px-5 py-3 font-bold text-[var(--stage-accent-fg)]">Add it now</button>}
           </div>
         )}
+      </div>
+
+      {/* Always on screen: chords or lyrics (for someone who sings and plays), and the text size. */}
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2 sm:px-5">
+        {canSwitch ? (
+          <div className="flex rounded-full bg-[var(--stage-raised)] p-[3px]">
+            {([['Chords', false], ['Lyrics', true]] as const).map(([l, v]) => (
+              <button key={l} type="button" onClick={() => changeMode(v)} aria-pressed={lyrics === v}
+                className={cn('h-10 rounded-full px-4 text-sm font-bold', lyrics === v ? 'bg-[var(--stage-accent)] text-[var(--stage-accent-fg)]' : 'text-[var(--stage-muted)]')}>{l}</button>
+            ))}
+          </div>
+        ) : <span />}
+        <div className="flex items-center rounded-full bg-[var(--stage-raised)] p-[3px]">
+          <button type="button" onClick={() => changeFont(-2)} aria-label="Smaller text" className="h-10 w-11 rounded-full text-sm font-extrabold">A−</button>
+          <span className="min-w-8 text-center text-sm font-bold text-[var(--stage-muted)]">{fontSize}</span>
+          <button type="button" onClick={() => changeFont(2)} aria-label="Bigger text" className="h-10 w-11 rounded-full text-lg font-extrabold">A+</button>
+        </div>
       </div>
 
       {/* Turn the page: big buttons, and on the last page Next moves on to the next song. */}
@@ -432,6 +506,18 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
 
             {sheet === 'tools' && (
               <div className="space-y-5">
+                {canSwitch && (
+                  <ToolRow label="Show" hint={lyrics ? (access?.lyricsBySong[song.id] ? 'Your group’s words for this song' : 'Words only, no chords') : 'Chords over the words'}>
+                    <div className="flex rounded-xl bg-[var(--stage-raised)] p-1">
+                      {([[false, 'Chords', Guitar], [true, 'Lyrics', Mic]] as const).map(([v, l, Icon]) => (
+                        <button key={l} type="button" onClick={() => changeMode(v)} aria-pressed={lyrics === v}
+                          className={cn('flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-bold', lyrics === v ? 'bg-[var(--stage-accent)] text-[var(--stage-accent-fg)]' : 'text-[var(--stage-muted)]')}>
+                          <Icon className="h-4 w-4" /> {l}
+                        </button>
+                      ))}
+                    </div>
+                  </ToolRow>
+                )}
 
                 <ToolRow label="Key" hint={song.song_key ? `Written in ${song.song_key}` : undefined}>
                   <Stepper onMinus={() => setSemitones(n => n - 1)} onPlus={() => setSemitones(n => n + 1)}
@@ -535,6 +621,35 @@ export function StageMode({ songs: initialSongs, startSongId, setlistId, setlist
 }
 
 interface StageSection { id: string; heading: string; color?: string; html: string }
+
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+/**
+ * Lyrics as section cards, as in the app. They're plain words, not a chord chart: a line that's only a name in
+ * brackets or ending in a colon ("[Chorus]", "Verse 2:") starts a section, and blank lines split the rest into cards.
+ * Each line is a .row with .lyrics, so pages are worked out the same way as for chords.
+ */
+const LYRIC_HEADING = /^\s*(?:\[([^\]]{1,30})\]|([A-Za-z][\w '\-]{0,28}):)\s*$/
+function toLyricSections(text: string): StageSection[] {
+  if (!text.trim()) return []
+  const out: StageSection[] = []
+  let heading = ''
+  let lines: string[] = []
+  const flush = () => {
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+    const html = lines.map(l => `<div class="row"><span class="lyrics">${escapeHtml(l.replace(/\[/g, '(').replace(/\]/g, ')')) || '&nbsp;'}</span></div>`).join('')
+    if (heading || html) out.push({ id: `l${out.length}`, heading, html: html ? `<div class="chord-sheet">${html}</div>` : '' })
+    heading = ''
+    lines = []
+  }
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const m = raw.match(LYRIC_HEADING)
+    if (m) { flush(); heading = (m[1] ?? m[2]).trim(); continue }
+    if (!raw.trim()) { if (lines.some(l => l.trim())) flush(); continue }
+    lines.push(raw)
+  }
+  flush()
+  return out
+}
 
 /**
  * A card's size for working out the pages: its heading and padding, its lines, and where a page may start inside
