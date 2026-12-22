@@ -26,7 +26,7 @@ export interface LinkTargets {
 }
 
 export const emptyFields = (over: Partial<NoteFields> = {}): NoteFields => ({
-  title: '', content: '', color: '', labels: '', checklist: [], visibility: 'private', showId: '', songId: '', pinned: false, ...over,
+  title: '', content: '', color: '', labels: '', checklist: [], visibility: 'shared', showId: '', songId: '', pinned: false, ...over,
 })
 
 export function fieldsFrom(note: Note, items: ChecklistItem[]): NoteFields {
