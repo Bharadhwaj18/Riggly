@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { linkifyText } from '@/lib/linkify'
 import { NOTE_COLORS, NOTE_COLOR_CLASSES, type NoteColor } from '@/types/notes'
 import type { Note, ChecklistItem } from '@/types'
+import { DrawingView, drawingsOf } from './DrawingView'
 
 interface Props {
   note: Note
@@ -69,6 +70,8 @@ export function NoteCard({ note, checklistItems, authorLine, links, isMine, inTr
       </div>
 
       {note.content && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{linkifyText(note.content)}</p>}
+
+      {drawingsOf(note.drawings).slice(0, 1).map(d => <DrawingView key={d.id} drawing={d} className="max-h-48 rounded-lg border border-black/5" />)}
 
       {shown.length > 0 && (
         <div className="space-y-0.5">

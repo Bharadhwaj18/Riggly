@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { Modal } from '@/components/ui/Modal'
 import { updateNote } from '@/actions/notes'
 import { useToast } from '@/components/ui/Toaster'
+import { DrawingView, drawingsOf } from './DrawingView'
 import { NoteForm, fieldsFrom, hasContent, toFormData, type LinkTargets, type NoteFields } from './NoteForm'
 import type { Note, ChecklistItem } from '@/types'
 
@@ -46,6 +47,7 @@ export function NoteModal({ note, checklistItems, links, canChangeVisibility, op
   return (
     <Modal open={open} onOpenChange={o => (o ? onOpenChange(true) : close())} title="Edit note" className={'max-w-xl'}>
       <div className="mt-3">
+        {drawingsOf(note.drawings).map(d => <DrawingView key={d.id} drawing={d} className="mb-3 rounded-lg border border-black/5" />)}
         <NoteForm fields={fields} onChange={setFields} links={links} canChangeVisibility={canChangeVisibility} />
         <div className="mt-4 flex items-center justify-between">
           <p className="text-xs text-gray-400">Changes are saved when you close</p>

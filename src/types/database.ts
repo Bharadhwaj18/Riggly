@@ -574,6 +574,7 @@ export type Database = {
           id: string
           title: string
           content: string | null
+          drawings: Json | null
           created_by: string
           updated_by: string | null
           created_at: string
@@ -597,6 +598,7 @@ export type Database = {
           id?: string
           title: string
           content?: string | null
+          drawings?: Json | null
           created_by: string
           updated_by?: string | null
           created_at?: string
@@ -620,6 +622,7 @@ export type Database = {
           id?: string
           title?: string
           content?: string | null
+          drawings?: Json | null
           created_by?: string
           updated_by?: string | null
           created_at?: string

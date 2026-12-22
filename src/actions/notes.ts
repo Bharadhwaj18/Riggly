@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireWorkspaceId } from '@/lib/workspace'
 import type { NoteUpdate } from '@/types/notes'
+import type { Drawing } from '@/lib/drawing'
+import type { Json } from '@/types/database'
 
 export interface ChecklistItemInput {
   /** Present = an existing item being edited; absent = a new item to insert. */
@@ -22,7 +24,11 @@ export interface NoteFormData {
   visibility: 'private' | 'shared'
   showId: string | null
   songId: string | null
+  /** Handwriting and sketches, sent by the app. Left out (the website's form) = the note's drawings stay as they are. */
+  drawings?: Drawing[]
 }
+
+const drawingsPatch = (data: NoteFormData) => (data.drawings ? { drawings: data.drawings.length ? (data.drawings as unknown as Json) : null } : {})
 
 /**
  * Syncs a note's checklist against the submitted set — a real diff (update
@@ -47,7 +53,7 @@ async function syncChecklistItems(supabase: Awaited<ReturnType<typeof createClie
 }
 
 function hasContent(data: NoteFormData) {
-  return !!data.title.trim() || !!data.content.trim() || data.checklistItems.some(i => i.text.trim())
+  return !!data.title.trim() || !!data.content.trim() || data.checklistItems.some(i => i.text.trim()) || !!data.drawings?.some(d => d.strokes.length)
 }
 
 export async function createNote(data: NoteFormData): Promise<{ error?: string; id?: string }> {
@@ -67,6 +73,7 @@ export async function createNote(data: NoteFormData): Promise<{ error?: string; 
     visibility: data.visibility,
     show_id: data.showId,
     song_id: data.songId,
+    ...drawingsPatch(data),
   }).select('id').single()
   if (error) return { error: error.message }
 
@@ -92,6 +99,7 @@ export async function updateNote(id: string, data: NoteFormData): Promise<{ erro
     visibility: data.visibility,
     show_id: data.showId,
     song_id: data.songId,
+    ...drawingsPatch(data),
   }).eq('id', id)
   if (error) return { error: error.message }
 
