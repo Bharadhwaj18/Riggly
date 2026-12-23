@@ -506,7 +506,7 @@ export const getCachedMerch = cache(async () => {
     supabase.from('merch_kit_lines').select('*').eq('workspace_id', ws),
     supabase.from('merch_payment_proofs').select('sale_id, file_path').eq('workspace_id', ws).order('created_at'),
     // Website orders: only owners, admins and the Merch role can read them (customer details), so others get none.
-    supabase.from('merch_online_orders').select('*').eq('workspace_id', ws).order('paid_at', { ascending: false }).limit(500),
+    supabase.from('merch_online_orders').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(500),
   ])
   const proofsBySale: Record<string, string[]> = {}
   for (const p of proofs.data ?? []) (proofsBySale[p.sale_id] ??= []).push(p.file_path)

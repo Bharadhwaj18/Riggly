@@ -57,7 +57,7 @@ export function SellView({ items, variants, moves, sales, members, userId, showW
   const stats = statsByVariant(moves)
   const priceOf = (v: MerchVariant) => variantPrice(items.find(i => i.id === v.item_id) ?? { price: 0 }, v)
   // Only sales that weren't at a show, on this date.
-  const daySales = sales.filter(s => !s.show_id && !s.kit_id && s.date === date)
+  const daySales = sales.filter(s => s.mode !== 'order' && s.mode !== 'online' && !s.show_id && !s.kit_id && s.date === date)
 
   // UPI payment photos upload first; the sale only saves once they're in.
   const upload = async (proofs: PickedProof[]) => {

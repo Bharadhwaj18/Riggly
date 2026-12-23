@@ -87,6 +87,7 @@ export function MerchLedger({ items, variants, moves, sales, batches, kits, memb
   const toggleKind = (k: LedgerKind) => set({ kinds: filter.kinds.includes(k) ? filter.kinds.filter(x => x !== k) : [...filter.kinds, k] })
 
   const canDelete = (r: LedgerRow) => {
+    if (r.fromOrder) return false
     if (r.ref.type !== 'sale') return canEdit
     if (canApprove) return true
     const kitOpen = !r.kitId || kitStatus.get(r.kitId) === 'open'
@@ -199,7 +200,7 @@ export function MerchLedger({ items, variants, moves, sales, batches, kits, memb
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     {r.money != null && <span className="text-sm font-bold tabular-nums text-gray-900">{r.kind === 'restock' ? '−' : ''}{money(r.money)}</span>}
                     <span className={cn('text-xs font-semibold tabular-nums', r.units > 0 ? 'text-brand-400 dark:text-emerald-400' : 'text-red-700')}>{r.units > 0 ? `+${r.units}` : `−${Math.abs(r.units)}`} units</span>
-                    {r.status && <StatusPill tone={r.status === 'approved' ? 'green' : 'amber'}>{r.status === 'approved' ? 'In Finance' : 'Waiting'}</StatusPill>}
+                    {r.status && <StatusPill tone={r.status === 'approved' ? 'green' : 'amber'}>{r.status === 'approved' ? 'In Finance' : r.status === 'unpaid' ? 'Not paid' : 'Waiting'}</StatusPill>}
                   </div>
                   {canDelete(r) && (
                     <button type="button" onClick={() => remove(r)} disabled={busy === r.key} aria-label="Delete this entry" title="Delete"

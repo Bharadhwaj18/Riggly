@@ -1856,7 +1856,10 @@ export type Database = {
           lines: Json
           total: number
           payment_ref: string | null
-          paid_at: string
+          paid_at: string | null
+          source: string
+          payment: string
+          created_by: string | null
           stock_short: boolean
           tracking_number: string | null
           shipped_at: string | null
@@ -1882,7 +1885,10 @@ export type Database = {
           lines?: Json
           total: number
           payment_ref?: string | null
-          paid_at?: string
+          paid_at?: string | null
+          source?: string
+          payment?: string
+          created_by?: string | null
           stock_short?: boolean
           tracking_number?: string | null
           shipped_at?: string | null
@@ -1908,7 +1914,10 @@ export type Database = {
           lines?: Json
           total?: number
           payment_ref?: string | null
-          paid_at?: string
+          paid_at?: string | null
+          source?: string
+          payment?: string
+          created_by?: string | null
           stock_short?: boolean
           tracking_number?: string | null
           shipped_at?: string | null
@@ -2009,6 +2018,7 @@ export type Database = {
           show_id: string | null
           batch_id: string | null
           sale_id: string | null
+          order_id: string | null
           note: string | null
           date: string
           created_by: string
@@ -2026,6 +2036,7 @@ export type Database = {
           show_id?: string | null
           batch_id?: string | null
           sale_id?: string | null
+          order_id?: string | null
           note?: string | null
           date?: string
           created_by?: string
@@ -2043,6 +2054,7 @@ export type Database = {
           show_id?: string | null
           batch_id?: string | null
           sale_id?: string | null
+          order_id?: string | null
           note?: string | null
           date?: string
           created_by?: string
@@ -2251,6 +2263,22 @@ export type Database = {
       }
       set_online_order_status: {
         Args: { p_ws: string; p_website_order_id: string; p_status: string; p_tracking?: string; p_reason?: string }
+        Returns: Json
+      }
+      record_offline_order: {
+        Args: { p_ws: string; p_order: Json }
+        Returns: Json
+      }
+      pay_offline_order: {
+        Args: { p_order: string; p_method: string; p_holder?: string; p_proofs?: Json }
+        Returns: undefined
+      }
+      update_offline_order: {
+        Args: { p_order: string; p_details: Json }
+        Returns: undefined
+      }
+      set_offline_order_status: {
+        Args: { p_order: string; p_status: string; p_tracking?: string; p_reason?: string }
         Returns: Json
       }
       delete_merch_sale: {

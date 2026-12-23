@@ -6,7 +6,8 @@ import { getWorkspaceContext, isMerchApprover, merchScopeOf } from '@/lib/worksp
 import { MerchView } from '@/components/merch/MerchView'
 import { CrewHome } from '@/components/merch/Kits'
 
-export default async function MerchPage() {
+export default async function MerchPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams
   const ctx = await getWorkspaceContext()
   if (!ctx) notFound()
   const scope = merchScopeOf(ctx.current)
@@ -36,6 +37,7 @@ export default async function MerchPage() {
       workspaceId={ctx.current.workspace.id}
       proofsBySale={merch.proofsBySale}
       onlineOrders={merch.onlineOrders}
+      startOnOrders={tab === 'orders'}
     />
   )
 }

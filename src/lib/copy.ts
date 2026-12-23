@@ -25,6 +25,9 @@ export interface OrderForCopy {
   pincode: string | null
 }
 
+/** The order number people see: the first part of a made-up id, or a real one (like a giveaway number) as it is. */
+export const orderRef = (id: string): string => (/^[A-Z]{2,}-/.test(id) ? id : id.slice(0, 8))
+
 /** Name, address and phone, laid out as they'd go on a parcel. */
 export function shippingLabel(o: OrderForCopy): string {
   const region = [o.state, o.pincode].filter(Boolean).join(' ')
@@ -41,6 +44,6 @@ export function orderDetails(o: OrderForCopy, lines: { item: string | null; labe
   return [
     [shippingLabel(o), o.email && `Email: ${o.email}`].filter(Boolean).join('\n'),
     lines.map(l => `${l.qty} × ${l.item ?? 'Item'}${l.label ? ` (${l.label})` : ''}`).join('\n'),
-    `Order #${o.website_order_id.slice(0, 8)}`,
+    `Order #${orderRef(o.website_order_id)}`,
   ].filter(Boolean).join('\n\n')
 }

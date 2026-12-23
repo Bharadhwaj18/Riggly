@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Archive, ArchiveRestore, CalendarDays, ChevronRight, MoreHorizontal, Package, PackagePlus, Pencil, Plus, ShoppingBag, Shirt, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, CalendarDays, ChevronRight, MoreHorizontal, Package, PackagePlus, Pencil, Plus, ShoppingBag, Shirt, SlidersHorizontal, Trash2, Truck } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -23,7 +23,7 @@ import { PendingApprovals, type AccountOption, type Person, type SaleWithShow } 
 import { type KitWithShow } from './Kits'
 import { MerchReports } from './MerchReports'
 import { MerchLedger } from './MerchLedger'
-import { OnlineOrders, type OnlineOrder } from './OnlineOrders'
+import { Orders, type Order } from './Orders'
 
 type MoveWithShow = MerchMove & { show: { id: string; title: string; show_date: string | null } | null }
 
@@ -46,15 +46,17 @@ interface Props {
   /** UPI payment photos for each sale this person may see. */
   proofsBySale: Record<string, string[]>
   /** Orders paid on the band website (only approvers can see them). */
-  onlineOrders: OnlineOrder[]
+  onlineOrders: Order[]
+  /** Opened from an order link: start on the Orders tab. */
+  startOnOrders?: boolean
 }
 
-type Tab = 'stock' | 'shows' | 'online' | 'activity'
+type Tab = 'stock' | 'shows' | 'orders' | 'activity'
 type Stats = ReturnType<typeof statsByVariant>
 
-export function MerchView({ items, variants, moves, batches, shows, sales, kits, kitLines, members, accounts, canEdit, canApprove, userId, workspaceId, proofsBySale, onlineOrders }: Props) {
+export function MerchView({ items, variants, moves, batches, shows, sales, kits, kitLines, members, accounts, canEdit, canApprove, userId, workspaceId, proofsBySale, onlineOrders, startOnOrders }: Props) {
   const { money } = useMoney()
-  const [tab, setTab] = useState<Tab>('stock')
+  const [tab, setTab] = useState<Tab>(startOnOrders && canApprove ? 'orders' : 'stock')
   const [showArchived, setShowArchived] = useState(false)
   const [openItemId, setOpenItemId] = useState<string | null>(null)
 
@@ -88,8 +90,7 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
   const nextKit = nextShow ? kits.find(k => k.show?.id === nextShow.id) ?? null : null
 
   const shownItems = showArchived ? archivedItems : activeItems
-  // Website orders appear for the people who ship them, once the website has sent one.
-  const showOnline = canApprove && onlineOrders.length > 0
+  // Orders hold customers' addresses, so only the people who ship them see the tab.
   const toShip = onlineOrders.filter(o => o.status === 'paid').length
   const openItem = items.find(i => i.id === openItemId) ?? null
 
@@ -102,6 +103,7 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
           <div className="flex items-center gap-2">
             <Button asChild><Link href="/merch/sell"><ShoppingBag className="h-4 w-4" />Sell</Link></Button>
             <MoreMenu items={[
+              ...(canApprove ? [{ label: 'Add an order', icon: Truck, href: '/merch/orders/new' }] : []),
               ...(canApprove ? [{ label: 'Pack a kit for a show', icon: Package, href: '/merch/kits/new' }] : []),
               { label: 'Restock', icon: PackagePlus, onSelect: () => setRestock({ open: true, itemId: null }) },
               { label: 'New item', icon: Plus, onSelect: () => setItemModal({ open: true, item: null }) },
@@ -130,7 +132,7 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
             <Tile label="Takings" value={money(totals.revenue)} sub="all time" />
           </div>
 
-          <SegmentedTabs className="mb-4" value={tab} onChange={setTab} tabs={[{ value: 'stock', label: 'Stock' }, { value: 'shows', label: 'Shows' }, ...(showOnline ? [{ value: 'online' as const, label: toShip ? `Online (${toShip})` : 'Online' }] : []), { value: 'activity', label: 'History' }]} />
+          <SegmentedTabs className="mb-4" value={tab} onChange={setTab} tabs={[{ value: 'stock', label: 'Stock' }, { value: 'shows', label: 'Shows' }, ...(canApprove ? [{ value: 'orders' as const, label: toShip ? `Orders (${toShip})` : 'Orders' }] : []), { value: 'activity', label: 'History' }]} />
 
           {tab === 'stock' ? (
             <div className="space-y-4">
@@ -155,8 +157,8 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
             </div>
           ) : tab === 'shows' ? (
             <ShowsTab kits={kits} moves={moves} sales={sales} items={items} variants={variants} />
-          ) : tab === 'online' && showOnline ? (
-            <OnlineOrders orders={onlineOrders} canAct={canApprove} />
+          ) : tab === 'orders' && canApprove ? (
+            <Orders orders={onlineOrders} canAct={canApprove} members={members} userId={userId} workspaceId={workspaceId} proofsBySale={proofsBySale} />
           ) : (
             <MerchLedger items={items} variants={variants} moves={moves} sales={sales} batches={batches} kits={kits} members={members} proofsBySale={proofsBySale} canEdit={canEdit} canApprove={canApprove} userId={userId} />
           )}

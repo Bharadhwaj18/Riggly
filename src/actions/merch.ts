@@ -286,9 +286,10 @@ export async function adjustMerchStock(input: AdjustInput): Promise<Result> {
 export async function deleteMerchMove(id: string): Promise<Result> {
   const { supabase, user } = await signedIn()
   if (!user) return { error: 'Not signed in' }
-  const { data: move } = await supabase.from('merch_stock_moves').select('batch_id, sale_id').eq('id', id).maybeSingle()
+  const { data: move } = await supabase.from('merch_stock_moves').select('batch_id, sale_id, order_id').eq('id', id).maybeSingle()
   if (!move) return { error: 'That entry is already gone.' }
   if (move.batch_id) return { error: 'This came from a restock. Delete the restock instead.' }
+  if (move.order_id) return { error: 'This belongs to an order. Cancel it from Orders instead.' }
   if (move.sale_id) return { error: 'This came from a sale. Delete the sale instead.' }
   const { error } = await supabase.from('merch_stock_moves').delete().eq('id', id)
   if (error) return { error: friendly(error.message) }
@@ -446,8 +447,9 @@ export async function rejectMerchSale(id: string, reason: string): Promise<Resul
   if (!user) return { error: 'Not signed in' }
   const ctx = await getWorkspaceContext()
   if (!ctx || !isMerchApprover(ctx.current)) return { error: 'Only an admin or someone with the Merch role can turn sales down.' }
-  const { data: sale } = await supabase.from('merch_sales').select('status, show_id, created_by, cash_amount, upi_amount, card_amount, online_amount').eq('id', id).maybeSingle()
+  const { data: sale } = await supabase.from('merch_sales').select('status, mode, show_id, created_by, cash_amount, upi_amount, card_amount, online_amount').eq('id', id).maybeSingle()
   if (!sale) return { error: 'That sale is already gone.' }
+  if (sale.mode === 'online' || sale.mode === 'order') return { error: 'This belongs to an order. Cancel it from Orders instead.' }
   if (sale.status !== 'pending') return { error: 'This sale is already approved.' }
   const { error } = await supabase.from('merch_sales').delete().eq('id', id)
   if (error) return { error: friendly(error.message) }

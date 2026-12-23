@@ -134,10 +134,10 @@ function SaleRows({ sales, members, canApprove, userId, proofsBySale }: { sales:
       {sales.map(s => (
         <li key={s.id} className="flex items-center gap-2 text-xs text-gray-600">
           <span className="min-w-0 flex-1 truncate">
-            {money(saleTakings(s))} · {s.mode === 'online' ? 'website order' : s.mode === 'count' ? 'count' : 'stall'} · {s.mode === 'online' ? 'paid online' : `recorded by ${nameOf(s.created_by)}`}, money with {nameOf(s.held_by)}{s.notes ? ` · ${s.notes}` : ''}
+            {money(saleTakings(s))} · {s.mode === 'online' ? 'website order' : s.mode === 'order' ? 'offline order' : s.mode === 'count' ? 'count' : 'stall'} · {s.mode === 'online' ? 'paid online' : `recorded by ${nameOf(s.created_by)}`}, money with {nameOf(s.held_by)}{s.notes ? ` · ${s.notes}` : ''}
           </span>
           <UpiProofLink paths={proofsBySale[s.id] ?? []} />
-          {s.mode !== 'online' && (canApprove || s.created_by === userId) && (
+          {s.mode !== 'online' && s.mode !== 'order' && (canApprove || s.created_by === userId) && (
             <button type="button" onClick={() => act(s)} aria-label={canApprove ? 'Turn this sale down' : 'Delete this sale'} title={canApprove ? 'Turn down' : 'Delete'}
               className="rounded-md p-1 text-gray-500 hover:bg-brand-100 hover:text-gray-900">
               <X className="h-3.5 w-3.5" />

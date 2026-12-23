@@ -53,3 +53,18 @@ describe('ledgerTotals', () => {
     expect(ledgerTotals(rows)).toEqual({ sold: 3, takings: 1625, waiting: 1625, restocked: 20, restockCost: 4000, givenOrLost: 1 })
   })
 })
+
+describe('orders in the history', () => {
+  const sale = { id: 's1', date: '2026-12-23', created_at: '2026-12-23T10:00:00Z', show_id: null, kit_id: null, created_by: 'u', held_by: null, notes: null, cash_amount: 0, upi_amount: 0, card_amount: 0 }
+  const move = { id: 'm1', variant_id: 'v', qty: -1, date: '2026-12-23', created_at: '2026-12-23T10:00:00Z', batch_id: null, kit_id: null, note: null, unit_price: null }
+  it('marks an unpaid order as unpaid and undone only from the order', () => {
+    const rows = buildMerchLedger({
+      sales: [{ ...sale, status: 'unpaid', mode: 'order' }], batches: [], variants: [], kitShows: {},
+      moves: [{ ...move, reason: 'sale', sale_id: 's1', order_id: 'o1' }, { ...move, id: 'm2', reason: 'giveaway', sale_id: null, order_id: 'o2' }, { ...move, id: 'm3', reason: 'giveaway', sale_id: null }],
+    })
+    const by = (k: string) => rows.find(r => r.key === k)!
+    expect(by('sale-s1')).toMatchObject({ status: 'unpaid', fromOrder: true, money: 0 })
+    expect(by('move-m2').fromOrder).toBe(true)
+    expect(by('move-m3').fromOrder).toBe(false)
+  })
+})

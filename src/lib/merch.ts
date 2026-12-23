@@ -145,7 +145,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 // ---- Sales ---------------------------------------------------------------------------------------------------------
 
 export type MerchSale = Database['public']['Tables']['merch_sales']['Row']
-export type SaleMode = 'count' | 'stall' | 'manual' | 'online'
+export type SaleMode = 'count' | 'stall' | 'manual' | 'online' | 'order'
 export type PaymentMethod = 'cash' | 'upi' | 'card'
 
 /** Money taken on a sale, all payment methods together (website orders are paid online). */
