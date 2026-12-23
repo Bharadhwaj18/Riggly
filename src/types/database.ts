@@ -2374,6 +2374,9 @@ export type Database = {
       }
       set_finance_settings: { Args: { p_ws: string; p_settings: Json }; Returns: undefined }
       rename_finance_tag: { Args: { p_ws: string; p_old: string; p_new?: string | null }; Returns: undefined }
+      finance_totals: { Args: { p_ws: string }; Returns: Json }
+      finance_history: { Args: { p_ws: string; p_limit?: number; p_offset?: number; p_order?: string; p_dir?: string | null; p_kind?: string | null; p_member?: string | null; p_account?: string | null; p_category?: string | null; p_tag?: string | null; p_project?: string | null; p_q?: string | null; p_q_categories?: string[] | null }; Returns: Json }
+      confirm_split: { Args: { p_ws: string; p_run: string; p_shows: Json; p_payments: Json; p_record: Json }; Returns: undefined }
       undo_split: { Args: { p_run: string }; Returns: undefined }
       move_money: { Args: { p_ws: string; p_from_account: string | null; p_from_member: string | null; p_to_account: string | null; p_to_member: string | null; p_amount: number; p_from_desc: string; p_to_desc: string; p_date?: string }; Returns: string }
       check_account_balance: { Args: { p_ws: string; p_account: string; p_bank: number; p_date?: string; p_note?: string; p_adjust?: boolean }; Returns: number }

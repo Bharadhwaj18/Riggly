@@ -180,10 +180,3 @@ export const getShareableItems = cache(async (): Promise<ShareableItems> => {
     }),
   }
 })
-
-/** Tags already on entries in the current workspace, so Money settings can list and rename them. */
-export async function getUsedTags(workspaceId: string) {
-  const supabase = await createClient()
-  const { data } = await supabase.from('finance_transactions').select('tags').eq('workspace_id', workspaceId)
-  return [...new Set((data ?? []).flatMap(r => r.tags ?? []))]
-}

@@ -1,14 +1,15 @@
 import Link from 'next/link'
 import { sectionGuard } from '@/lib/section-guard'
 import { createClient } from '@/lib/supabase/server'
-import { getCachedPersonalFinance, getCachedAllProfiles, getCachedUser, getCachedPendingPayments, getCachedFinanceSettings, getCachedFinanceProjects, getCachedRecurring, getCachedFinanceRequests, getCachedFinanceAccounts } from '@/lib/data'
+import { getCachedPersonalFinance, getCachedAllProfiles, getCachedUser, getCachedPendingPayments, getCachedFinanceSettings, getCachedFinanceProjects, getCachedRecurring, getCachedFinanceRequests, getCachedFinanceAccounts, getCachedFinanceTotals, getCachedBudgetEntries } from '@/lib/data'
 import { MoveMoneyButton } from '@/components/finance/MoveMoneyButton'
 import { checkState, checkStatusText, latestChecks, toCheck } from '@/lib/finance/reconcile'
-import { accountBalances, accountPickerOptions, accountValue, holderName, type FinanceAccount } from '@/lib/finance/accounts'
+import { byId } from '@/lib/finance/ledger'
+import { accountPickerOptions, accountValue, holderName, type FinanceAccount } from '@/lib/finance/accounts'
 import { PersonalMoneyOverview } from '@/components/finance/PersonalMoneyOverview'
 import { FinanceRequests } from '@/components/finance/FinanceRequests'
 import { catchUpRecurring } from '@/lib/finance/recurring-server'
-import { categoryLabel, REIMBURSEMENT_KEY } from '@/lib/finance/settings'
+import { categoryLabel } from '@/lib/finance/settings'
 import { FinanceExtrasProvider } from '@/components/finance/FinanceSettingsContext'
 import { WaitingToBePaid } from '@/components/finance/WaitingToBePaid'
 import { Banknote, ChevronRight, FolderKanban, Landmark, PieChart, Plus, Repeat, Settings2 } from 'lucide-react'
@@ -45,10 +46,12 @@ export default async function FinancePage() {
   const personalOverview = ctx?.current.workspace.type === 'personal' ? await getCachedPersonalFinance() : null
   const canEditSettings = ctx?.current.role === 'owner' || ctx?.current.role === 'admin'
 
-  const [{ data: { user } }, profiles, { data: txns }, { data: shows }, pendingPayments, { data: budgets }, requests, { data: checkRows }] = await Promise.all([
+  const [{ data: { user } }, profiles, totals, { data: recentTxns, error: recentError }, budgetEntries, { data: shows }, pendingPayments, { data: budgets }, requests, { data: checkRows }] = await Promise.all([
     getCachedUser(),
     getCachedAllProfiles(),
-    supabase.from('finance_transactions').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }),
+    getCachedFinanceTotals(),
+    supabase.from('finance_transactions').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(15),
+    getCachedBudgetEntries(),
     supabase.from('shows').select('*').eq('workspace_id', ws).order('show_date', { ascending: false }),
     getCachedPendingPayments(),
     supabase.from('budgets').select('*').eq('workspace_id', ws).order('created_at', { ascending: true }),
@@ -58,7 +61,9 @@ export default async function FinancePage() {
       : Promise.resolve({ data: null }),
   ])
 
-  // Balance per member. There's no separate Band Fund bucket — whatever a
+  if (recentError) throw new Error(recentError.message)
+
+  // Balance per member, added up by the database (finance_totals). There's no separate Band Fund bucket — whatever a
   // member is holding, including a retained Band Fund cut from a split, is
   // just their balance, same as anything else. category:'reimbursement' is
   // the one exception — it's a personal cost they fronted (fuel, etc.),
@@ -66,11 +71,7 @@ export default async function FinancePage() {
   // balance; the split pays it back to them directly (funded by whoever's
   // assigned to cover it), same as their cut becoming personal money the
   // moment it's paid.
-  const balanceMap: Record<string, number> = {}
-  for (const t of txns ?? []) {
-    if (!t.member_id || t.category === REIMBURSEMENT_KEY) continue
-    balanceMap[t.member_id] = (balanceMap[t.member_id] ?? 0) + t.amount
-  }
+  const balanceMap = byId(totals.members, m => m.balance)
 
   const members = profiles.map(p => ({
     id: p.id,
@@ -79,7 +80,7 @@ export default async function FinancePage() {
   })).sort((a, b) => b.balance - a.balance)
 
   // Accounts are one more place a balance lives: they add to the band's money like a member does.
-  const acctBalances = accountBalances(txns ?? [])
+  const acctBalances = byId(totals.accounts, a => a.balance)
   const accountTotal = accounts.reduce((s, a) => s + (acctBalances[a.id] ?? 0), 0)
   const memberTotal = members.reduce((s, m) => s + m.balance, 0) + accountTotal
   // An account is one more holder of money: it sits in the same list as the members, ranked by what it holds.
@@ -92,8 +93,8 @@ export default async function FinancePage() {
   const maxBal = Math.max(...holders.map(h => Math.abs(h.balance)), 1)
   const memberNameById = Object.fromEntries(profiles.map(p => [p.id, p.id === user?.id ? 'You' : (p.display_name ?? 'Member')]))
 
-  const netForShow = (showId: string) =>
-    (txns ?? []).filter(t => t.show_id === showId).reduce((s, t) => s + t.amount, 0)
+  const showNets = byId(totals.shows, s => s.net)
+  const showReceived = byId(totals.shows, s => s.received)
 
   // A show that hasn't happened yet has nothing to split — keep it out of
   // this "needs splitting" reminder (and the Split screen's picker below)
@@ -102,20 +103,19 @@ export default async function FinancePage() {
   const moneyShows = (shows ?? []).filter(s => !didntHappen(s))
   const today = todayISO()
   const unsplitShows = moneyShows.filter(s => !s.split_at && !isUpcoming(s.show_date, today))
-  const recentTxns = (txns ?? []).slice(0, 15)
   const nameOf = (id: string | null) =>
     id === null ? 'Unattributed' : id === user?.id ? 'You' : (profiles.find(p => p.id === id)?.display_name ?? 'Member')
 
   const showTitleById = Object.fromEntries((shows ?? []).map(s => [s.id, s.title]))
   const categoryText = (c: string) => categoryLabel(settings, c)
-  const knownTags = [...new Set((txns ?? []).flatMap(t => t.tags ?? []))]
+  const knownTags = totals.tags
 
   // Past shows with a fee that hasn't been marked received yet.
   const waiting = settings.features.receivables
     ? moneyShows
         .filter(s => s.fee != null && s.fee > 0 && !s.fee_received && s.show_date && s.show_date <= today)
         .sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? ''))
-        .map(s => ({ id: s.id, title: s.title, date: s.show_date!, fee: s.fee!, received: Math.max(0, (txns ?? []).filter(t => t.show_id === s.id && t.amount > 0).reduce((sum, t) => sum + t.amount, 0)) }))
+        .map(s => ({ id: s.id, title: s.title, date: s.show_date!, fee: s.fee!, received: showReceived[s.id] ?? 0 }))
     : []
 
   const tools = [
@@ -124,7 +124,7 @@ export default async function FinancePage() {
     { href: '/finance/reports', label: 'Reports', icon: PieChart },
   ].filter(Boolean) as { href: string; label: string; icon: typeof PieChart }[]
 
-  const budgetProgress = (budgets ?? []).map(b => computeBudgetProgress(b, txns ?? [], today))
+  const budgetProgress = (budgets ?? []).map(b => computeBudgetProgress(b, budgetEntries, today))
   const unallocated = unallocatedFund(memberTotal, budgetProgress)
   const isTreasurer = await isCurrentTreasurer()
   const memberNames = Object.fromEntries(profiles.map(p => [p.id, p.display_name ?? 'Member']))
@@ -280,7 +280,7 @@ export default async function FinancePage() {
           </div>
           <div className="space-y-1.5">
             {unsplitShows.map(s => {
-              const net = netForShow(s.id)
+              const net = showNets[s.id] ?? 0
               return (
                 <div key={s.id} className="flex items-center justify-between gap-3 text-sm">
                   <span className="min-w-0 truncate font-semibold">{s.title}</span>
@@ -306,7 +306,7 @@ export default async function FinancePage() {
             <Link href="/finance/split-history" className="hover:underline">Split history →</Link>
           </div>
         </div>
-        {recentTxns.length === 0 ? (
+        {!recentTxns?.length ? (
           <EmptyState title="Nothing recorded yet" description="Add money in or out with the Add entry button." />
         ) : (
           <div className="divide-y divide-brand-100 overflow-hidden rounded-2xl border border-brand-200 bg-white">

@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { sectionGuard } from '@/lib/section-guard'
 import { Plus, CalendarDays } from 'lucide-react'
-import { getCachedPersonalShows, getCachedShows, getCachedShowTransactions, getCachedSetlistsByShow, getCachedEventManagementCompanies, getCachedFinanceSettings } from '@/lib/data'
+import { byId } from '@/lib/finance/ledger'
+import { getCachedPersonalShows, getCachedShows, getCachedFinanceTotals, getCachedSetlistsByShow, getCachedEventManagementCompanies, getCachedFinanceSettings } from '@/lib/data'
 import { formatMoney } from '@/lib/finance/settings'
 import { todayISO, isUpcoming, canonicalCity } from '@/lib/shows'
 import { didntHappen } from '@/types/shows'
@@ -28,19 +29,15 @@ export default async function ShowsPage({ searchParams }: { searchParams: Promis
       </div>
     )
   }
-  const [shows, txns, setlists, eventManagementCompanies] = await Promise.all([
+  const [shows, totals, setlists, eventManagementCompanies] = await Promise.all([
     getCachedShows(),
-    getCachedShowTransactions(),
+    getCachedFinanceTotals(),
     getCachedSetlistsByShow(),
     getCachedEventManagementCompanies(),
   ])
   const today = todayISO()
 
-  const netByShow: Record<string, number> = {}
-  for (const t of txns) {
-    if (!t.show_id) continue
-    netByShow[t.show_id] = (netByShow[t.show_id] ?? 0) + t.amount
-  }
+  const netByShow = byId(totals.shows, s => s.net)
   const setlistByShow: Record<string, { id: string; title: string } | undefined> = {}
   for (const s of setlists) {
     if (s.show_id) setlistByShow[s.show_id] = { id: s.id, title: s.title }

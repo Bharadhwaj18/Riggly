@@ -4,6 +4,7 @@ import { sectionGuard } from '@/lib/section-guard'
 import { createClient } from '@/lib/supabase/server'
 import { getWorkspaceContext, requireWorkspaceId } from '@/lib/workspace'
 import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceProjects } from '@/lib/data'
+import { allRows } from '@/lib/supabase/all-rows'
 import { todayISO } from '@/lib/shows'
 import { didntHappen } from '@/types/shows'
 import { ReportsHub } from '@/components/finance/ReportsHub'
@@ -16,14 +17,14 @@ export default async function ReportsPage() {
   const supabase = await createClient()
   const ws = await requireWorkspaceId()
 
-  const [{ data: entries }, { data: shows }, { data: runs }, { data: pending }, profiles, projects, accounts, ctx, { data: { user } }] = await Promise.all([
-    supabase.from('finance_transactions')
-      .select('id, date, amount, category, description, tags, project_id, member_id, show_id, account_id, created_at')
-      .eq('workspace_id', ws),
+  const [entries, { data: shows }, runs, { data: pending }, profiles, projects, accounts, ctx, { data: { user } }] = await Promise.all([
+    allRows((from, to) => supabase.from('finance_transactions')
+      .select('id, date, amount, category, description, tags, project_id, member_id, show_id, account_id, created_at', { count: 'exact' })
+      .eq('workspace_id', ws).order('id').range(from, to)),
     supabase.from('shows')
       .select('id, title, show_date, venue, poc_name, fee, fee_received, payment_reference, tds_applicable, tds_percentage, tds_amount, tds_filed, tds_certificate_received, split_at, booking_status')
       .eq('workspace_id', ws),
-    supabase.from('split_runs').select('id, created_at, reconstructed, shows, payments, report').eq('workspace_id', ws),
+    allRows((from, to) => supabase.from('split_runs').select('id, created_at, reconstructed, shows, payments, report', { count: 'exact' }).eq('workspace_id', ws).order('id').range(from, to)),
     supabase.from('pending_payments').select('id, from_member, from_account, to_member, amount, description, created_at').eq('workspace_id', ws).is('paid_at', null),
     getCachedAllProfiles(),
     getCachedFinanceProjects(),
@@ -45,9 +46,9 @@ export default async function ReportsPage() {
       <ReportsHub
         band={ctx?.current.workspace.name ?? 'Band'}
         today={today}
-        entries={(entries ?? []).map(e => ({ ...e, tags: e.tags ?? [] }))}
+        entries={entries.map(e => ({ ...e, tags: e.tags ?? [] }))}
         shows={(shows ?? []).filter(s => !didntHappen(s))}
-        runs={(runs ?? []) as unknown as PackRun[]}
+        runs={runs as unknown as PackRun[]}
         pending={pending ?? []}
         memberNames={memberNames}
         accountNames={Object.fromEntries(accounts.map(a => [a.id, a.name]))}

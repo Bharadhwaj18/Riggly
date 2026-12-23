@@ -4,8 +4,10 @@ import { Banknote, ChevronLeft, Landmark } from 'lucide-react'
 import { sectionGuard } from '@/lib/section-guard'
 import { createClient } from '@/lib/supabase/server'
 import { requireWorkspaceId } from '@/lib/workspace'
-import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceProjects, getCachedUser } from '@/lib/data'
+import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceProjects, getCachedFinanceTotals, getCachedUser } from '@/lib/data'
 import { accountValue } from '@/lib/finance/accounts'
+import { byId, historyFromParams, loadHistory } from '@/lib/finance/ledger'
+import { ShowMore } from '@/components/finance/ShowMore'
 import { checkState, toCheck } from '@/lib/finance/reconcile'
 import { todayISO } from '@/lib/shows'
 import { CheckBalanceButton, CheckChip, CheckHistory } from '@/components/finance/BalanceCheck'
@@ -19,23 +21,25 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { cn } from '@/lib/utils'
 
-interface Props { params: Promise<{ id: string }> }
+interface Props { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
 /** One account: what it holds, and every entry that touched it, newest first, with the balance after each. */
-export default async function AccountPage({ params }: Props) {
+export default async function AccountPage({ params, searchParams }: Props) {
   const denied = await sectionGuard('finance')
   if (denied) return denied
   const { id } = await params
+  const { show } = historyFromParams(await searchParams)
   const supabase = await createClient()
   const ws = await requireWorkspaceId()
 
-  const [settings, allAccounts, profiles, { data: { user } }, projects, { data: txns }, { data: shows }, { data: budgets }, { data: checkRows }] = await Promise.all([
+  const [settings, allAccounts, profiles, { data: { user } }, projects, totals, page, { data: shows }, { data: budgets }, { data: checkRows }] = await Promise.all([
     getCachedFinanceSettings(),
     getCachedFinanceAccounts(),
     getCachedAllProfiles(),
     getCachedUser(),
     getCachedFinanceProjects(),
-    supabase.from('finance_transactions').select('*').eq('workspace_id', ws).eq('account_id', id).order('created_at', { ascending: true }),
+    getCachedFinanceTotals(),
+    loadHistory(supabase, ws, { holder: accountValue(id) }, show),
     supabase.from('shows').select('*').eq('workspace_id', ws),
     supabase.from('budgets').select('*').eq('workspace_id', ws).order('created_at', { ascending: true }),
     supabase.from('finance_account_checks').select('*').eq('workspace_id', ws).eq('account_id', id).order('checked_on', { ascending: false }).order('created_at', { ascending: false }).limit(10),
@@ -49,22 +53,14 @@ export default async function AccountPage({ params }: Props) {
   const members = profiles.map(p => ({ id: p.id, name: nameById[p.id], isYou: p.id === user?.id })).sort((a, b) => Number(b.isYou) - Number(a.isYou))
   const showTitleById = Object.fromEntries((shows ?? []).map(s => [s.id, s.title]))
 
-  // Oldest first for the running balance, then shown newest first.
-  const withBalance: { t: NonNullable<typeof txns>[number]; after: number }[] = []
-  let running = 0
-  for (const t of txns ?? []) {
-    running = Math.round((running + t.amount) * 100) / 100
-    withBalance.push({ t, after: running })
-  }
-  const balance = running
-  const rows = [...withBalance].reverse()
+  const balance = byId(totals.accounts, a => a.balance)[id] ?? 0
   const checks = (checkRows ?? []).map(toCheck)
   const today = todayISO()
   const state = checkState(checks[0], today)
   const Icon = account.kind === 'cash' ? Banknote : Landmark
 
   return (
-    <FinanceExtrasProvider projects={projects} knownTags={[...new Set((txns ?? []).flatMap(t => t.tags ?? []))]} accounts={accounts}>
+    <FinanceExtrasProvider projects={projects} knownTags={totals.tags} accounts={accounts}>
       <div className="space-y-5">
         <Link href="/finance" className="inline-flex items-center gap-1 text-sm font-semibold text-gray-500 hover:text-gray-700"><ChevronLeft className="h-4 w-4" /> Finance</Link>
 
@@ -94,11 +90,11 @@ export default async function AccountPage({ params }: Props) {
 
         <section>
           <SectionLabel className="mb-3">This account</SectionLabel>
-          {rows.length === 0 ? (
+          {page.rows.length === 0 ? (
             <EmptyState title="Nothing in this account yet" description="Add money in with a show fee or a top-up, and it appears here." />
           ) : (
             <div className="divide-y divide-brand-100 overflow-hidden rounded-2xl border border-brand-200 bg-white">
-              {rows.map(({ t, after }) => (
+              {page.rows.map(t => (
                 <TransactionRow
                   key={t.id}
                   transaction={t}
@@ -106,12 +102,13 @@ export default async function AccountPage({ params }: Props) {
                   shows={shows ?? []}
                   budgets={budgets ?? []}
                   payerName={`Added by ${nameById[t.recorded_by] ?? 'a member'}`}
-                  afterMemberBalance={after}
+                  afterMemberBalance={t.after_holder ?? undefined}
                   badge={t.show_id && showTitleById[t.show_id] ? { label: showTitleById[t.show_id], kind: 'show' } : t.category ? { label: categoryLabel(settings, t.category), kind: 'category' } : undefined}
                 />
               ))}
             </div>
           )}
+          <ShowMore shown={page.rows.length} count={page.count} />
           <p className="mt-2 px-1 text-xs text-gray-500">The grey number under each entry is the balance after it.</p>
         </section>
       </div>

@@ -4,6 +4,7 @@ import { formatMoney } from '@/lib/finance/settings'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { allRows } from '@/lib/supabase/all-rows'
 import { todayISO } from '@/lib/shows'
 import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings } from '@/lib/data'
 import { accountIdOf, isAccountValue } from '@/lib/finance/accounts'
@@ -313,102 +314,74 @@ export async function splitShows(shows: ShowSplitInput[], payments: SplitPayment
     if (isAccountValue(p.from) && !accounts.some(a => a.id === id && !a.archived)) return { error: 'One of the accounts paying out is archived or missing.' }
   }
 
-  const now = new Date().toISOString()
-  const today = todayISO()
   // Everything this split creates carries its id, so the split can be undone as a whole later.
   const runId = crypto.randomUUID()
-  // Only tie transactions to a specific show when there's exactly one in
-  // this batch — a pooled multi-show payment isn't any single show's alone.
-  const showId = shows.length === 1 ? shows[0].showId : null
+  const real = payments.filter(p => p.amount > 0).map(p => ({ ...p, id: crypto.randomUUID() }))
 
-  const real = payments.filter(p => p.amount > 0)
-  const selfPayments = real.filter(p => p.from === p.to)
-  const crossPayments = real.filter(p => p.from !== p.to)
+  // Freeze this run — the full report plus who pays whom — so Split History
+  // is a record of the split itself, not a re-derivation from live data.
+  const ids = [...new Set(real.flatMap(p => [p.from, p.to]))].filter(id => !isAccountValue(id))
+  const [{ data: people }, { data: showRows }] = await Promise.all([
+    supabase.from('profiles').select('id, display_name').in('id', ids),
+    supabase.from('shows').select('id, show_date').in('id', shows.map(s => s.showId)),
+  ])
+  const nameOf = (id: string) => isAccountValue(id)
+    ? (accounts.find(a => a.id === accountIdOf(id))?.name ?? 'Account')
+    : (people?.find(p => p.id === id)?.display_name ?? 'Member')
+  const runPayments: SplitRunPayment[] = real.map(p => ({
+    from: p.from, to: p.to, fromName: nameOf(p.from), toName: nameOf(p.to), amount: p.amount,
+    ...(p.from === p.to ? { kind: 'self' as const } : { kind: 'transfer' as const, pendingId: p.id }),
+  }))
+  const runShows: SplitRunShow[] = shows.map((s, i) => ({
+    id: s.showId,
+    title: report.shows[i]?.showTitle ?? s.showTitle,
+    date: showRows?.find(r => r.id === s.showId)?.show_date ?? null,
+    net: report.shows[i]?.net,
+  }))
 
-  if (selfPayments.length > 0) {
-    const transactions = selfPayments.map(p => ({
-      member_id: p.from,
-      amount: -p.amount,
-      description: p.description,
-      category: 'split',
-      show_id: showId,
-      date: today,
-      recorded_by: user.id,
-      workspace_id: workspaceId,
-      split_run_id: runId,
-    }))
-    const { error: txErr } = await supabase.from('finance_transactions').insert(transactions)
-    if (txErr) return { error: txErr.message }
-  }
-
-  let pendingIds: string[] = []
-  if (crossPayments.length > 0) {
-    const pending = crossPayments.map(p => ({
+  // Saved in one step by the database: all of it or none of it, and only if every show is still unsplit and still
+  // comes to what was reviewed.
+  const { error } = await supabase.rpc('confirm_split', {
+    p_ws: workspaceId,
+    p_run: runId,
+    p_shows: runShows as unknown as Json,
+    p_payments: real.map(p => ({
+      id: p.id,
       from_member: isAccountValue(p.from) ? null : p.from,
       from_account: accountIdOf(p.from),
       to_member: p.to,
       amount: p.amount,
       description: p.description,
-      category: 'split',
-      show_id: showId,
-      workspace_id: workspaceId,
-      split_run_id: runId,
-    }))
-    const { data: insertedPending, error: pendingErr } = await supabase.from('pending_payments').insert(pending).select('id')
-    if (pendingErr) return { error: pendingErr.message }
-    pendingIds = (insertedPending ?? []).map(r => r.id)
-
-    for (const [i, p] of crossPayments.entries()) {
-      if (p.from === user.id || isAccountValue(p.from)) continue // don't ping yourself about your own debt; an account has no one to ping
-      await sendNotification({
-        recipientId: p.from,
-        title: `You owe ${await moneyText(p.amount)}`,
-        body: p.description,
-        // Carries the payment, so the notification itself can offer "Mark paid".
-        link: pendingIds[i] ? `/finance?pay=${pendingIds[i]}` : '/finance',
-        type: 'payment_owed',
-      })
+    })),
+    p_record: {
+      band_pct: report.bandPct,
+      total_net: report.totalNet,
+      total_band_fund: report.totalBandFund,
+      shows: runShows,
+      payments: runPayments,
+      report,
+    } as unknown as Json,
+  })
+  if (error) {
+    if (/confirm_split/.test(error.message) && /does not exist|schema cache|Could not find/.test(error.message)) {
+      return { error: 'Splitting isn’t switched on in the database yet. Run the finance totals SQL first.' }
     }
+    return { error: error.message }
   }
 
-  const { error: showErr } = await supabase
-    .from('shows')
-    .update({ split_at: now })
-    .in('id', shows.map(s => s.showId))
-
-  if (showErr) return { error: showErr.message }
-
-  // Freeze this run — the full report plus who pays whom — so Split History
-  // is a record of the split itself, not a re-derivation from live data.
-  const ids = [...new Set(payments.flatMap(p => [p.from, p.to]))].filter(id => !isAccountValue(id))
-  const { data: people } = await supabase.from('profiles').select('id, display_name').in('id', ids)
-  const nameOf = (id: string) => isAccountValue(id)
-    ? (accounts.find(a => a.id === accountIdOf(id))?.name ?? 'Account')
-    : (people?.find(p => p.id === id)?.display_name ?? 'Member')
-  let crossIndex = 0
-  const runPayments: SplitRunPayment[] = real.map(p =>
-    p.from === p.to
-      ? { from: p.from, to: p.to, fromName: nameOf(p.from), toName: nameOf(p.to), amount: p.amount, kind: 'self' as const }
-      : { from: p.from, to: p.to, fromName: nameOf(p.from), toName: nameOf(p.to), amount: p.amount, kind: 'transfer' as const, pendingId: pendingIds[crossIndex++] }
-  )
-  const { data: showRows } = await supabase.from('shows').select('id, title, show_date').in('id', shows.map(s => s.showId))
-  const runShows: SplitRunShow[] = report.shows.map((rs, i) => {
-    const row = showRows?.find(r => r.id === shows[i]?.showId)
-    return { id: shows[i]?.showId ?? '', title: rs.showTitle, date: row?.show_date ?? null, net: rs.net }
-  })
-  const { error: runErr } = await supabase.from('split_runs').insert({
-    id: runId,
-    created_at: now,
-    created_by: user.id,
-    workspace_id: workspaceId,
-    band_pct: report.bandPct,
-    total_net: report.totalNet,
-    total_band_fund: report.totalBandFund,
-    shows: runShows as unknown as Json,
-    payments: runPayments as unknown as Json,
-    report: report as unknown as Json,
-  })
-  if (runErr) return { error: runErr.message }
+  // Told only once the split is saved, so nobody hears about a payment that doesn't exist. One that can't be sent
+  // must not make a saved split look failed.
+  await Promise.allSettled(real
+    // Don't ping yourself about your own debt; an account has no one to ping.
+    .filter(p => p.from !== p.to && p.from !== user.id && !isAccountValue(p.from))
+    .map(async p => sendNotification({
+      recipientId: p.from,
+      title: `You owe ${await moneyText(p.amount)}`,
+      body: p.description,
+      // Carries the payment, so the notification itself can offer "Mark paid".
+      link: `/finance?pay=${p.id}`,
+      type: 'payment_owed',
+    })))
 
   revalidatePath('/finance')
   revalidatePath('/finance/split')
@@ -468,26 +441,30 @@ export async function exportTransactions(filters: {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  let query = supabase
-    .from('finance_transactions')
-    .select('*')
-    .eq('workspace_id', await requireWorkspaceId())
-    .order('date', { ascending: false })
-
-  if (filters.dateFrom) query = query.gte('date', filters.dateFrom)
-  if (filters.dateTo) query = query.lte('date', filters.dateTo)
+  const workspaceId = await requireWorkspaceId()
   const accountFilter = filters.memberId ? accountIdOf(filters.memberId) : null
-  if (accountFilter) query = query.eq('account_id', accountFilter)
-  else if (filters.memberId === 'fund') query = query.is('member_id', null).is('account_id', null)
-  else if (filters.memberId && filters.memberId !== 'all') query = query.eq('member_id', filters.memberId)
-
-  const { data: txns, error } = await query
-  if (error) return { error: error.message }
+  let txns
+  try {
+    txns = await allRows((from, to) => {
+      let query = supabase
+        .from('finance_transactions')
+        .select('id, date, member_id, account_id, description, amount', { count: 'exact' })
+        .eq('workspace_id', workspaceId)
+      if (filters.dateFrom) query = query.gte('date', filters.dateFrom)
+      if (filters.dateTo) query = query.lte('date', filters.dateTo)
+      if (accountFilter) query = query.eq('account_id', accountFilter)
+      else if (filters.memberId === 'fund') query = query.is('member_id', null).is('account_id', null)
+      else if (filters.memberId && filters.memberId !== 'all') query = query.eq('member_id', filters.memberId)
+      return query.order('date', { ascending: false }).order('id').range(from, to)
+    })
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Couldn’t read the entries. Try again.' }
+  }
 
   const profiles = { data: await getCachedAllProfiles() }
   const nameMap = new Map((profiles.data ?? []).map(p => [p.id, p.display_name ?? 'Member']))
 
-  const rows = (txns ?? []).map(t => ({
+  const rows = txns.map(t => ({
     date: t.date,
     member: t.account_id ? (accounts.find(a => a.id === t.account_id)?.name ?? 'Account') : t.member_id ? (nameMap.get(t.member_id) ?? 'Unknown') : 'Unattributed',
     description: t.description,

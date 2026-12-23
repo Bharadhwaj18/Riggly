@@ -5,8 +5,10 @@ import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireWorkspaceId } from '@/lib/workspace'
-import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedUser } from '@/lib/data'
-import { accountBalances, activeAccounts } from '@/lib/finance/accounts'
+import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceTotals, getCachedUser } from '@/lib/data'
+import { activeAccounts } from '@/lib/finance/accounts'
+import { byId } from '@/lib/finance/ledger'
+import { allRows } from '@/lib/supabase/all-rows'
 import { todayISO, isUpcoming } from '@/lib/shows'
 import { SplitWizard } from '@/components/finance/SplitWizard'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -18,16 +20,16 @@ export default async function SplitPage() {
   const supabase = await createClient()
   const ws = await requireWorkspaceId()
 
-  const [{ data: { user } }, profiles, { data: unsplitShows }, { data: allTxns }, allAccounts, settings] = await Promise.all([
+  const [{ data: { user } }, profiles, { data: unsplitShows }, totals, allAccounts, settings] = await Promise.all([
     getCachedUser(),
     getCachedAllProfiles(),
     supabase.from('shows').select('*').eq('workspace_id', ws).is('split_at', null).order('show_date', { ascending: false }),
-    supabase.from('finance_transactions').select('*').eq('workspace_id', ws),
+    getCachedFinanceTotals(),
     getCachedFinanceAccounts(),
     getCachedFinanceSettings(),
   ])
   const accountList = settings.features.accounts ? allAccounts : []
-  const acctBalances = accountBalances(allTxns ?? [])
+  const acctBalances = byId(totals.accounts, a => a.balance)
   const payingAccounts = activeAccounts(accountList).map(a => ({ id: a.id, name: a.name, balance: acctBalances[a.id] ?? 0 }))
 
   // A show that hasn't happened yet has nothing to split — same rule as the
@@ -47,13 +49,12 @@ export default async function SplitPage() {
   // "You" relative to whoever happened to confirm the split.
   const realNames = profiles.map(p => ({ id: p.id, name: p.display_name ?? 'Member' }))
 
-  const showIds = new Set(shows.map(s => s.id))
+  // Only the entries of the shows that can be split.
+  const showIds = shows.map(s => s.id)
+  const showTxns = await allRows((from, to) =>
+    supabase.from('finance_transactions').select('*', { count: 'exact' }).eq('workspace_id', ws).in('show_id', showIds).order('created_at').order('id').range(from, to))
   const txnsByShow: Record<string, FinanceTransaction[]> = {}
-  for (const t of allTxns ?? []) {
-    if (!t.show_id || !showIds.has(t.show_id)) continue
-    if (!txnsByShow[t.show_id]) txnsByShow[t.show_id] = []
-    txnsByShow[t.show_id].push(t)
-  }
+  for (const t of showTxns) if (t.show_id) (txnsByShow[t.show_id] ??= []).push(t)
 
   // Each member's current overall balance — the "standing balance" the
   // reimbursement floor checks against. Transactions tagged to shows in
@@ -61,22 +62,13 @@ export default async function SplitPage() {
   // haven't been settled yet and shouldn't count as pre-existing balance.
   // category:'reimbursement' is excluded — it's a personal cost they
   // fronted (fuel, etc.), never Band Fund money, so it never touches this
-  // balance (see finance/page.tsx's Member Balances for the same rule).
-  const balances: Record<string, number> = {}
+  // balance (see finance_totals in the database for the same rule).
+  const balances = byId(totals.members, m => m.balance)
   // Each member's current tagged Band Fund balance specifically (category
   // 'fund' transactions only) — this section only tracks Band Fund, and
   // settlement routing (who self-satisfies, who consolidates) runs on this
   // figure, not the member's whole balance.
-  const fundBalances: Record<string, number> = {}
-  for (const t of allTxns ?? []) {
-    if (!t.member_id) continue
-    if (t.category !== 'reimbursement') {
-      balances[t.member_id] = (balances[t.member_id] ?? 0) + t.amount
-    }
-    if (t.category === 'fund') {
-      fundBalances[t.member_id] = (fundBalances[t.member_id] ?? 0) + t.amount
-    }
-  }
+  const fundBalances = byId(totals.members, m => m.fund)
 
   return (
     <div className="max-w-5xl">

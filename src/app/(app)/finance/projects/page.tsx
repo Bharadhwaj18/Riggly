@@ -1,10 +1,9 @@
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { sectionGuard } from '@/lib/section-guard'
-import { createClient } from '@/lib/supabase/server'
-import { getWorkspaceContext, requireWorkspaceId } from '@/lib/workspace'
-import { getCachedFinanceProjects, getCachedFinanceSettings } from '@/lib/data'
-import { summarise } from '@/lib/finance/totals'
+import { getWorkspaceContext } from '@/lib/workspace'
+import { getCachedFinanceProjects, getCachedFinanceSettings, getCachedFinanceTotals } from '@/lib/data'
+import { summariseSums } from '@/lib/finance/ledger'
 import { ProjectsManager, type ProjectRow } from '@/components/finance/ProjectsManager'
 import { FeatureOff } from '@/components/finance/FeatureOff'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -25,14 +24,9 @@ export default async function ProjectsPage() {
   )
   if (!settings.features.projects) return <div>{header}<FeatureOff title="Projects" isAdmin={isAdmin} /></div>
 
-  const supabase = await createClient()
-  const ws = await requireWorkspaceId()
-  const [projects, { data: txns }] = await Promise.all([
-    getCachedFinanceProjects(),
-    supabase.from('finance_transactions').select('amount, category, project_id').eq('workspace_id', ws).not('project_id', 'is', null),
-  ])
+  const [projects, totals] = await Promise.all([getCachedFinanceProjects(), getCachedFinanceTotals()])
 
-  const rows: ProjectRow[] = projects.map(p => ({ project: p, totals: summarise((txns ?? []).filter(t => t.project_id === p.id)) }))
+  const rows: ProjectRow[] = projects.map(p => ({ project: p, totals: summariseSums(totals.projects.filter(s => s.id === p.id)) }))
 
   return (
     <div>

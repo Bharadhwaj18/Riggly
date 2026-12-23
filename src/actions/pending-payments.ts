@@ -9,6 +9,7 @@ import { sendNotification } from '@/actions/notifications'
 import { getWorkspaceContext, isFinanceApprover, requireWorkspaceId } from '@/lib/workspace'
 import { getCachedFinanceAccounts } from '@/lib/data'
 import { accountIdOf, isAccountValue } from '@/lib/finance/accounts'
+import { loadFinanceTotals } from '@/lib/finance/ledger'
 
 const BALANCE_REIMBURSEMENT = 'balance_reimbursement'
 
@@ -37,13 +38,12 @@ export async function requestBalanceReimbursement(memberId: string, payerId: str
     if (!(await getCachedFinanceAccounts()).some(a => a.id === fromAccount && !a.archived)) return { error: 'That account is archived or missing.' }
   }
 
-  const { data: txns, error: txErr } = await supabase
-    .from('finance_transactions')
-    .select('amount, category')
-    .eq('workspace_id', workspaceId)
-    .eq('member_id', memberId)
-  if (txErr) return { error: txErr.message }
-  const balance = (txns ?? []).filter(t => t.category !== 'reimbursement').reduce((s, t) => s + t.amount, 0)
+  let balance: number
+  try {
+    balance = (await loadFinanceTotals(supabase, workspaceId)).members.find(m => m.id === memberId)?.balance ?? 0
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Couldn’t work out the balance. Try again.' }
+  }
 
   const { data: open, error: openErr } = await supabase
     .from('pending_payments')

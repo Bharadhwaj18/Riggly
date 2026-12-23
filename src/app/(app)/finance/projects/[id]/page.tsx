@@ -8,6 +8,9 @@ import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceProject
 import { holderName } from '@/lib/finance/accounts'
 import { categoryLabel, formatMoney } from '@/lib/finance/settings'
 import { groupTotals, summarise } from '@/lib/finance/totals'
+import { historyFromParams } from '@/lib/finance/ledger'
+import { allRows } from '@/lib/supabase/all-rows'
+import { ShowMore } from '@/components/finance/ShowMore'
 import { FinanceExtrasProvider } from '@/components/finance/FinanceSettingsContext'
 import { TransactionRow } from '@/components/finance/TransactionRow'
 import { BudgetBar } from '@/components/finance/ProjectsManager'
@@ -16,21 +19,23 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { cn } from '@/lib/utils'
 
-interface Props { params: Promise<{ id: string }> }
+interface Props { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
-export default async function ProjectPage({ params }: Props) {
+export default async function ProjectPage({ params, searchParams }: Props) {
   const denied = await sectionGuard('finance')
   if (denied) return denied
   const { id } = await params
+  const { show } = historyFromParams(await searchParams)
   const supabase = await createClient()
   const ws = await requireWorkspaceId()
 
-  const [settings, projects, profiles, { data: { user } }, { data: txns }, { data: shows }, allAccounts] = await Promise.all([
+  const [settings, projects, profiles, { data: { user } }, entries, { data: shows }, allAccounts] = await Promise.all([
     getCachedFinanceSettings(),
     getCachedFinanceProjects(),
     getCachedAllProfiles(),
     getCachedUser(),
-    supabase.from('finance_transactions').select('*').eq('workspace_id', ws).eq('project_id', id).order('date', { ascending: false }),
+    // Read in full: the totals by category are shown next to the entries. Only the list below is shown a page at a time.
+    allRows((from, to) => supabase.from('finance_transactions').select('*', { count: 'exact' }).eq('workspace_id', ws).eq('project_id', id).order('date', { ascending: false }).order('id').range(from, to)),
     supabase.from('shows').select('*').eq('workspace_id', ws),
     getCachedFinanceAccounts(),
   ])
@@ -38,7 +43,6 @@ export default async function ProjectPage({ params }: Props) {
   const project = projects.find(p => p.id === id)
   if (!project) notFound()
 
-  const entries = txns ?? []
   const totals = summarise(entries)
   const byCategory = groupTotals(entries, e => (e.category ? [e.category] : []), k => categoryLabel(settings, k), 'Uncategorised')
   const money = (n: number) => formatMoney(n, settings.currency)
@@ -90,7 +94,7 @@ export default async function ProjectPage({ params }: Props) {
             <EmptyState title="No entries in this project yet" description="When adding money in or out, choose this project." />
           ) : (
             <div className="divide-y divide-brand-100 overflow-hidden rounded-2xl border border-brand-200 bg-white">
-              {entries.map(t => (
+              {entries.slice(0, show).map(t => (
                 <TransactionRow
                   key={t.id}
                   transaction={t}
@@ -102,6 +106,7 @@ export default async function ProjectPage({ params }: Props) {
               ))}
             </div>
           )}
+          <ShowMore shown={Math.min(show, entries.length)} count={entries.length} />
         </section>
       </div>
     </FinanceExtrasProvider>

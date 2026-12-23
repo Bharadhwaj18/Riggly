@@ -9,6 +9,8 @@ import { seesFrom, type GroupNote, type WorkspaceGroup } from '@/lib/groups'
 import { toAccount, type FinanceAccount } from '@/lib/finance/accounts'
 import { normaliseFinanceSettings } from '@/lib/finance/settings'
 import { balancesByWorkspace } from '@/lib/finance/overview'
+import { loadFinanceTotals, NO_TOTALS } from '@/lib/finance/ledger'
+import { allRows } from '@/lib/supabase/all-rows'
 
 export { getCachedUser } from '@/lib/auth-cache'
 
@@ -23,8 +25,16 @@ async function inWorkspace<T>(run: (supabase: Awaited<ReturnType<typeof createCl
   return data ?? []
 }
 
+// The same, for lists that keep growing: every row, however many (see allRows).
+async function allInWorkspace<T>(page: (supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string, from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count: number | null }>): Promise<T[]> {
+  const ctx = await getWorkspaceContext()
+  if (!ctx) return []
+  const supabase = await createClient()
+  return allRows((from, to) => page(supabase, ctx.current.workspace.id, from, to))
+}
+
 export const getCachedSongs = cache(() =>
-  inWorkspace((supabase, ws) => supabase.from('songs').select('*').eq('workspace_id', ws).order('title'))
+  allInWorkspace((supabase, ws, from, to) => supabase.from('songs').select('*', { count: 'exact' }).eq('workspace_id', ws).order('title').order('id').range(from, to))
 )
 
 // The kinds of show this workspace plays, with the song tags that fit each.
@@ -41,13 +51,13 @@ export const getCachedSetlists = cache(() =>
 // One row per song-in-a-setlist for the current workspace: counts per setlist, and how many
 // setlists each song is in.
 export const getCachedSetlistSongCounts = cache(() =>
-  inWorkspace((supabase, ws) => supabase.from('setlist_songs').select('setlist_id, song_id').eq('workspace_id', ws))
+  allInWorkspace((supabase, ws, from, to) => supabase.from('setlist_songs').select('setlist_id, song_id', { count: 'exact' }).eq('workspace_id', ws).order('id').range(from, to))
 )
 
 // Every setlist's songs in order, with each setlist's date: what song suggestions learn from.
 export const getCachedSetlistHistory = cache(async () => {
   const [rows, sets, shows] = await Promise.all([
-    inWorkspace((supabase, ws) => supabase.from('setlist_songs').select('setlist_id, song_id, position, needs_work').eq('workspace_id', ws)),
+    allInWorkspace((supabase, ws, from, to) => supabase.from('setlist_songs').select('setlist_id, song_id, position, needs_work', { count: 'exact' }).eq('workspace_id', ws).order('id').range(from, to)),
     inWorkspace((supabase, ws) => supabase.from('setlists').select('id, title, show_date, show_id').eq('workspace_id', ws)),
     inWorkspace((supabase, ws) => supabase.from('shows').select('id, format').eq('workspace_id', ws)),
   ])
@@ -64,8 +74,8 @@ export const getCachedSetlistHistory = cache(async () => {
 
 // Every setlist's songs in order with the bits the Setlists list previews — counts come from the same rows.
 export const getCachedSetlistPreviewRows = cache(() =>
-  inWorkspace((supabase, ws) =>
-    supabase.from('setlist_songs').select('setlist_id, position, song:songs(id, title, artist, song_key)').eq('workspace_id', ws).order('position')
+  allInWorkspace((supabase, ws, from, to) =>
+    supabase.from('setlist_songs').select('setlist_id, position, song:songs(id, title, artist, song_key)', { count: 'exact' }).eq('workspace_id', ws).order('position').order('id').range(from, to)
   )
 )
 
@@ -177,11 +187,15 @@ export const getCachedShow = cache(async (id: string) => {
   return data
 })
 
-// Every show's own finance transactions and linked setlist, keyed by
-// show id — the Shows list/detail pages pull both in one shot rather than
-// a query per show.
-export const getCachedShowTransactions = cache(() =>
-  inWorkspace((supabase, ws) => supabase.from('finance_transactions').select('*').eq('workspace_id', ws).not('show_id', 'is', null))
+// Every balance and total in the workspace's finance, added up by the database so it's right however many entries there are.
+export const getCachedFinanceTotals = cache(async () => {
+  const ctx = await getWorkspaceContext()
+  return ctx ? loadFinanceTotals(await createClient(), ctx.current.workspace.id) : NO_TOTALS
+})
+
+// The entries tagged to a budget: what each budget's spending list shows.
+export const getCachedBudgetEntries = cache(() =>
+  allInWorkspace((supabase, ws, from, to) => supabase.from('finance_transactions').select('*', { count: 'exact' }).eq('workspace_id', ws).not('budget_id', 'is', null).order('id').range(from, to))
 )
 
 export const getCachedSetlistsByShow = cache(() =>
@@ -204,7 +218,7 @@ export const getCachedNotes = cache(() =>
 
 // Every checklist item for every note in one query (grouped by note_id
 // client-side) rather than one query per note — same "fetch all, group in
-// JS" convention as getCachedShowTransactions.
+// JS" convention as getCachedSetlistSongCounts.
 export const getCachedChecklistItems = cache(async () => {
   const ctx = await getWorkspaceContext()
   if (!ctx) return []
@@ -417,7 +431,7 @@ export const getCachedPersonalFinance = cache(async (): Promise<PersonalFinance 
   const me = ctx.userId
   const supabase = await createClient()
   const [txns, payments, profiles] = await Promise.all([
-    supabase.from('finance_transactions').select('workspace_id, amount, category').in('workspace_id', ids).eq('member_id', me),
+    allRows((from, to) => supabase.from('finance_transactions').select('workspace_id, amount, category', { count: 'exact' }).in('workspace_id', ids).eq('member_id', me).order('id').range(from, to)),
     supabase.from('pending_payments').select('*').in('workspace_id', ids).is('paid_at', null).or(`from_member.eq.${me},to_member.eq.${me}`),
     supabase.from('profiles').select('id, display_name'),
   ])
@@ -428,7 +442,7 @@ export const getCachedPersonalFinance = cache(async (): Promise<PersonalFinance 
     const raw = m.workspace.settings && typeof m.workspace.settings === 'object' && !Array.isArray(m.workspace.settings) ? (m.workspace.settings as Record<string, unknown>).finance : undefined
     return [m.workspace.id, { name: m.workspace.name, currency: normaliseFinanceSettings(raw).currency }]
   }))
-  const balances = balancesByWorkspace(txns.data ?? [])
+  const balances = balancesByWorkspace(txns)
   const nameOf = (id: string | null) => (profiles.data ?? []).find(p => p.id === id)?.display_name ?? 'A member'
   const toItem = (p: NonNullable<typeof payments.data>[number], other: string): PersonalPayment => ({
     id: p.id, workspaceName: meta[p.workspace_id ?? '']?.name ?? '', currency: meta[p.workspace_id ?? '']?.currency ?? 'INR', amount: p.amount, description: p.category === 'balance_reimbursement' ? 'Pay back' : p.description, otherName: other,
@@ -499,18 +513,19 @@ export const getCachedMerch = cache(async () => {
   const [items, variants, moves, batches, sales, kits, kitLines, proofs, onlineOrders] = await Promise.all([
     supabase.from('merch_items').select('*').eq('workspace_id', ws).order('position').order('created_at'),
     supabase.from('merch_variants').select('*').eq('workspace_id', ws).order('position').order('created_at'),
-    supabase.from('merch_stock_moves').select('*, show:shows(id, title, show_date)').eq('workspace_id', ws).order('date', { ascending: false }).order('created_at', { ascending: false }),
+    // Stock and takings are added up from these two, so they're always read in full.
+    allRows((from, to) => supabase.from('merch_stock_moves').select('*, show:shows(id, title, show_date)', { count: 'exact' }).eq('workspace_id', ws).order('date', { ascending: false }).order('created_at', { ascending: false }).order('id').range(from, to)),
     supabase.from('merch_batches').select('*').eq('workspace_id', ws).order('date', { ascending: false }),
-    supabase.from('merch_sales').select('*, show:shows(id, title, show_date)').eq('workspace_id', ws).order('date', { ascending: false }).order('created_at', { ascending: false }),
+    allRows((from, to) => supabase.from('merch_sales').select('*, show:shows(id, title, show_date)', { count: 'exact' }).eq('workspace_id', ws).order('date', { ascending: false }).order('created_at', { ascending: false }).order('id').range(from, to)),
     supabase.from('merch_kits').select('*, show:shows(id, title, show_date, venue)').eq('workspace_id', ws).order('created_at', { ascending: false }),
-    supabase.from('merch_kit_lines').select('*').eq('workspace_id', ws),
-    supabase.from('merch_payment_proofs').select('sale_id, file_path').eq('workspace_id', ws).order('created_at'),
+    allRows((from, to) => supabase.from('merch_kit_lines').select('*', { count: 'exact' }).eq('workspace_id', ws).order('kit_id').order('variant_id').range(from, to)),
+    allRows((from, to) => supabase.from('merch_payment_proofs').select('sale_id, file_path', { count: 'exact' }).eq('workspace_id', ws).order('created_at').order('id').range(from, to)),
     // Website orders: only owners, admins and the Merch role can read them (customer details), so others get none.
     supabase.from('merch_online_orders').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(500),
   ])
   const proofsBySale: Record<string, string[]> = {}
-  for (const p of proofs.data ?? []) (proofsBySale[p.sale_id] ??= []).push(p.file_path)
-  return { items: items.data ?? [], variants: variants.data ?? [], moves: moves.data ?? [], batches: batches.data ?? [], sales: sales.data ?? [], kits: kits.data ?? [], kitLines: kitLines.data ?? [], onlineOrders: onlineOrders.data ?? [], proofsBySale }
+  for (const p of proofs) (proofsBySale[p.sale_id] ??= []).push(p.file_path)
+  return { items: items.data ?? [], variants: variants.data ?? [], moves, batches: batches.data ?? [], sales, kits: kits.data ?? [], kitLines, onlineOrders: onlineOrders.data ?? [], proofsBySale }
 })
 
 // The signed-in member's own show kits (what Merch crew see), with the show's name, date and venue.

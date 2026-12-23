@@ -6,6 +6,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { allRows } from '@/lib/supabase/all-rows'
 import { getWorkspaceContext, isMerchApprover, requireWorkspaceId } from '@/lib/workspace'
 import { getCachedFinanceSettings } from '@/lib/data'
 import { formatMoney } from '@/lib/finance/settings'
@@ -79,15 +80,17 @@ export async function saveMerchKit(input: KitInput): Promise<Result> {
   const helper_ids = [...new Set((input.helperIds ?? []).filter(id => memberIds.has(id) && id !== lead_id))]
 
   // What's at home: stock minus what other unapproved kits still hold.
-  const [{ data: moves }, { data: kits }, { data: allLines }] = await Promise.all([
-    supabase.from('merch_stock_moves').select('variant_id, qty, reason, unit_cost, unit_price, kit_id').eq('workspace_id', workspace_id),
+  const held = await Promise.all([
+    allRows((from, to) => supabase.from('merch_stock_moves').select('variant_id, qty, reason, unit_cost, unit_price, kit_id', { count: 'exact' }).eq('workspace_id', workspace_id).order('id').range(from, to)),
     supabase.from('merch_kits').select('id, status').eq('workspace_id', workspace_id),
-    supabase.from('merch_kit_lines').select('kit_id, variant_id, taken, returned').eq('workspace_id', workspace_id),
-  ])
-  const stats = statsByVariant(moves ?? [])
+    allRows((from, to) => supabase.from('merch_kit_lines').select('kit_id, variant_id, taken, returned', { count: 'exact' }).eq('workspace_id', workspace_id).order('kit_id').order('variant_id').range(from, to)),
+  ]).catch(() => null)
+  if (!held) return { error: 'Couldn’t check what’s in stock. Try again.' }
+  const [moves, { data: kits }, allLines] = held
+  const stats = statsByVariant(moves)
   const otherKits = (kits ?? []).filter(k => k.id !== input.id)
-  const out = outInKits(otherKits, allLines ?? [], moves ?? [])
-  const soldHere = input.id ? kitSoldByVariant(input.id, moves ?? []) : new Map<string, number>()
+  const out = outInKits(otherKits, allLines, moves)
+  const soldHere = input.id ? kitSoldByVariant(input.id, moves) : new Map<string, number>()
 
   const { data: variants } = await supabase.from('merch_variants').select('id, label, item:merch_items(name)').in('id', [...lines.keys()]).eq('workspace_id', workspace_id)
   if ((variants ?? []).length !== lines.size) return { error: 'Some of those items are no longer there. Reload and try again.' }

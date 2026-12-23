@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { allRows } from '@/lib/supabase/all-rows'
 import { todayISO } from '@/lib/shows'
 import { occurrences, type RecurringFrequency } from '@/lib/finance/recurring'
 import type { FinanceRecurring } from '@/types/finance'
@@ -17,11 +18,14 @@ export async function catchUpRecurring(rules: FinanceRecurring[]): Promise<numbe
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return 0
 
-  const { data: existing } = await supabase
+  const existing = await allRows((from, to) => supabase
     .from('finance_transactions')
-    .select('recurring_id, date')
+    .select('recurring_id, date', { count: 'exact' })
     .in('recurring_id', active.map(r => r.id))
-  const have = new Set((existing ?? []).map(e => `${e.recurring_id}|${e.date}`))
+    .order('id').range(from, to)).catch(() => null)
+  // Couldn't see what's already there: leave it for the next visit.
+  if (!existing) return 0
+  const have = new Set(existing.map(e => `${e.recurring_id}|${e.date}`))
 
   const rows = active.flatMap(r =>
     occurrences({ frequency: r.frequency as RecurringFrequency, start_date: r.start_date, end_date: r.end_date }, today)

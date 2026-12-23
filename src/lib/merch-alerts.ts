@@ -1,5 +1,6 @@
 // Server only: uses the service-role client.
 import { createServiceClient } from '@/lib/supabase/service'
+import { allRows } from '@/lib/supabase/all-rows'
 import { sendPushToProfile } from '@/lib/push'
 import { todayISO } from '@/lib/shows'
 import { crossedLowStock } from '@/lib/merch'
@@ -17,12 +18,12 @@ export async function notifyLowStock(workspaceId: string, actorId: string, chang
     const ids = [...changes.entries()].filter(([, d]) => d < 0).map(([id]) => id)
     if (!ids.length) return
     const supabase = createServiceClient()
-    const [{ data: variants }, { data: moves }] = await Promise.all([
+    const [{ data: variants }, moves] = await Promise.all([
       supabase.from('merch_variants').select('id, label, low_stock_at, archived_at, item:merch_items(name)').in('id', ids).eq('workspace_id', workspaceId),
-      supabase.from('merch_stock_moves').select('variant_id, qty').in('variant_id', ids).eq('workspace_id', workspaceId),
+      allRows((from, to) => supabase.from('merch_stock_moves').select('variant_id, qty', { count: 'exact' }).in('variant_id', ids).eq('workspace_id', workspaceId).order('id').range(from, to)),
     ])
     const stock = new Map<string, number>()
-    for (const m of moves ?? []) stock.set(m.variant_id, (stock.get(m.variant_id) ?? 0) + m.qty)
+    for (const m of moves) stock.set(m.variant_id, (stock.get(m.variant_id) ?? 0) + m.qty)
 
     const low = (variants ?? []).filter(v => !v.archived_at && crossedLowStock(stock.get(v.id) ?? 0, changes.get(v.id) ?? 0, v.low_stock_at))
     if (!low.length) return

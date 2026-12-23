@@ -2,11 +2,14 @@
 
 import { useFinanceExtras, useMoney } from '@/components/finance/FinanceSettingsContext'
 import { categoryLabel } from '@/lib/finance/settings'
-import { accountIdOf, accountValue, holderName } from '@/lib/finance/accounts'
-import { Fragment, useMemo, useState, useTransition } from 'react'
+import { accountValue, holderName } from '@/lib/finance/accounts'
+import { Fragment, useEffect, useEffectEvent, useOptimistic, useState, useTransition } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { Search, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { historyQuery, type HistoryFilters, type HistoryPage } from '@/lib/finance/ledger'
 import { AddTransactionModal } from './AddTransactionModal'
+import { ShowMore } from './ShowMore'
 import { Chip } from '@/components/ui/Chip'
 import { CountUp } from '@/components/ui/CountUp'
 import { StatusPill } from '@/components/ui/StatusPill'
@@ -21,12 +24,15 @@ import { Select } from '@/components/ui/Select'
 
 interface Member { id: string; name: string }
 interface Props {
-  transactions: FinanceTransaction[]
+  /** The entries on screen, and the count and totals of everything that matches. */
+  page: HistoryPage
+  filters: HistoryFilters
+  /** What appears anywhere in the ledger, so only filters that find something are offered. */
+  used: { categories: string[]; tags: string[]; projects: string[] }
   members: Member[]
   shows: Show[]
   budgets?: Budget[]
   showTitleById: Record<string, string>
-  runningBalances?: Record<string, { total: number; memberBalance: number | null }>
 }
 
 const fieldCls = 'compact-field rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400'
@@ -159,55 +165,50 @@ function TransactionTableRow({ transaction: t, members, shows, budgets, payerNam
 const monthKey = (iso: string) => iso.slice(0, 7)
 const monthLabel = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 
-export function FinanceHistoryList({ transactions, members, shows, budgets, showTitleById, runningBalances }: Props) {
+export function FinanceHistoryList({ page, filters, used, members, shows, budgets, showTitleById }: Props) {
   const { money: fmt, signed: fmtSigned, settings: moneySettings } = useMoney()
-  const [memberFilter, setMemberFilter] = useState<string>('all')
-  const [typeFilter, setTypeFilter] = useState<'all' | 'misc' | 'show'>('all')
-  const [dirFilter, setDirFilter] = useState<'all' | 'credit' | 'debit'>('all')
-  const [query, setQuery] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [tagFilter, setTagFilter] = useState('all')
-  const [projectFilter, setProjectFilter] = useState('all')
   const { projects, accounts } = useFinanceExtras()
+  const router = useRouter()
+  const pathname = usePathname()
+  const [isPending, startTransition] = useTransition()
+  // A filter shows as picked straight away, while its entries are on their way.
+  const [active, setActive] = useOptimistic(filters)
+  const [query, setQuery] = useState(filters.q)
+  const [searched, setSearched] = useState(filters.q)
 
-  // Only offer filters for categories and tags that actually appear in this list.
-  const categoryKeys = [...new Set(transactions.map(t => t.category).filter((c): c is string => !!c))]
-    .sort((a, b) => categoryLabel(moneySettings, a).localeCompare(categoryLabel(moneySettings, b)))
-  const usedTags = [...new Set(transactions.flatMap(t => t.tags ?? []))].sort((a, b) => a.localeCompare(b))
-  const usedProjects = projects.filter(p => transactions.some(t => t.project_id === p.id))
+  const apply = (change: Partial<HistoryFilters>) => {
+    const next = { ...active, q: query, ...change }
+    setSearched(next.q.trim())
+    startTransition(() => {
+      setActive(next)
+      router.replace(`${pathname}${historyQuery(next)}`, { scroll: false })
+    })
+  }
+  // Typing searches once it pauses, not on every letter.
+  const search = useEffectEvent(() => apply({}))
+  useEffect(() => {
+    if (query.trim() === searched) return
+    const timer = setTimeout(search, 300)
+    return () => clearTimeout(timer)
+  }, [query, searched])
+  // Opening plain History again (from the menu, say) clears the search box too.
+  const [seenQ, setSeenQ] = useState(filters.q)
+  if (filters.q !== seenQ) {
+    setSeenQ(filters.q)
+    if (!filters.q && searched) { setSearched(''); setQuery('') }
+  }
+
+  // Only offer filters for categories, tags and projects that actually have entries.
+  const categoryKeys = [...used.categories].sort((a, b) => categoryLabel(moneySettings, a).localeCompare(categoryLabel(moneySettings, b)))
+  const usedTags = [...used.tags].sort((a, b) => a.localeCompare(b))
+  const usedProjects = projects.filter(p => used.projects.includes(p.id))
 
   const nameOf = (id: string | null) => id === null ? 'Unattributed' : (members.find(m => m.id === id)?.name ?? 'Unknown')
   const holderOf = (t: FinanceTransaction) => holderName(t, accounts, nameOf)
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return transactions.filter(t => {
-      const filterAccount = accountIdOf(memberFilter)
-      if (memberFilter === 'fund' && (t.member_id !== null || t.account_id !== null)) return false
-      if (filterAccount && t.account_id !== filterAccount) return false
-      if (memberFilter !== 'all' && memberFilter !== 'fund' && !filterAccount && t.member_id !== memberFilter) return false
-      if (typeFilter === 'misc' && t.show_id) return false
-      if (typeFilter === 'show' && !t.show_id) return false
-      if (dirFilter === 'credit' && t.amount < 0) return false
-      if (dirFilter === 'debit' && t.amount >= 0) return false
-      if (categoryFilter !== 'all' && t.category !== categoryFilter) return false
-      if (tagFilter !== 'all' && !(t.tags ?? []).includes(tagFilter)) return false
-      if (projectFilter !== 'all' && t.project_id !== projectFilter) return false
-      if (q) {
-        const showTitle = t.show_id ? (showTitleById[t.show_id] ?? '') : ''
-        const haystack = `${t.description} ${showTitle} ${categoryLabel(moneySettings, t.category)} ${(t.tags ?? []).join(' ')}`.toLowerCase()
-        if (!haystack.includes(q)) return false
-      }
-      return true
-    })
-  }, [transactions, memberFilter, typeFilter, dirFilter, categoryFilter, tagFilter, projectFilter, query, showTitleById, moneySettings])
-
-  // Moves shift money between places; they aren't money in or out.
-  const bandFundRows = filtered.filter(t => t.category !== 'reimbursement' && t.category !== 'transfer' && t.category !== 'correction' && (t.member_id || t.account_id))
-  const total = bandFundRows.reduce((s, t) => s + t.amount, 0)
-  const totalCredit = bandFundRows.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0)
-  const totalDebit = bandFundRows.filter(t => t.amount < 0).reduce((s, t) => s + t.amount, 0)
-  const isFiltered = memberFilter !== 'all' || typeFilter !== 'all' || dirFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all' || projectFilter !== 'all' || query.trim() !== ''
+  const { rows } = page
+  const total = page.money_in - page.money_out
+  const isFiltered = historyQuery(filters) !== ''
 
   return (
     <div className="space-y-4">
@@ -215,11 +216,11 @@ export function FinanceHistoryList({ transactions, members, shows, budgets, show
       <div className="grid grid-cols-3 divide-x divide-brand-200 rounded-2xl border border-brand-200 bg-white">
         <div className="px-4 py-3 sm:px-5">
           <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-gray-500">Money in</p>
-          <p className={cn('font-display text-lg font-bold tabular-nums sm:text-2xl', CREDIT_TEXT)}><CountUp value={totalCredit} format={fmt} /></p>
+          <p className={cn('font-display text-lg font-bold tabular-nums sm:text-2xl', CREDIT_TEXT)}><CountUp value={page.money_in} format={fmt} /></p>
         </div>
         <div className="px-4 py-3 sm:px-5">
           <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-gray-500">Money out</p>
-          <p className={cn('font-display text-lg font-bold tabular-nums sm:text-2xl', DEBIT_TEXT)}><CountUp value={totalDebit} format={fmt} /></p>
+          <p className={cn('font-display text-lg font-bold tabular-nums sm:text-2xl', DEBIT_TEXT)}><CountUp value={page.money_out} format={fmt} /></p>
         </div>
         <div className="px-4 py-3 sm:px-5">
           <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-gray-500">{isFiltered ? 'Net of these' : `${moneySettings.fundName} now`}</p>
@@ -229,36 +230,36 @@ export function FinanceHistoryList({ transactions, members, shows, budgets, show
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1.5">
-          <Chip active={dirFilter === 'all'} onClick={() => setDirFilter('all')}>All</Chip>
-          <Chip active={dirFilter === 'credit'} onClick={() => setDirFilter('credit')}>Money in</Chip>
-          <Chip active={dirFilter === 'debit'} onClick={() => setDirFilter('debit')}>Money out</Chip>
+          <Chip active={!active.dir} onClick={() => apply({ dir: null })}>All</Chip>
+          <Chip active={active.dir === 'in'} onClick={() => apply({ dir: 'in' })}>Money in</Chip>
+          <Chip active={active.dir === 'out'} onClick={() => apply({ dir: 'out' })}>Money out</Chip>
         </div>
-        <Select value={memberFilter} onChange={e => setMemberFilter(e.target.value)} className={cn(fieldCls, 'shrink-0')} aria-label="Member">
-          <option value="all">Everyone</option>
-          <option value="fund">Unattributed</option>
+        <Select value={active.holder ?? ''} onChange={e => apply({ holder: e.target.value || null })} className={cn(fieldCls, 'shrink-0')} aria-label="Member">
+          <option value="">Everyone</option>
+          <option value="none">Unattributed</option>
           {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
           {accounts.map(a => <option key={a.id} value={accountValue(a.id)}>{a.name} (account)</option>)}
         </Select>
-        <Select value={typeFilter} onChange={e => setTypeFilter(e.target.value as typeof typeFilter)} className={cn(fieldCls, 'shrink-0')} aria-label="Type">
-          <option value="all">All types</option>
-          <option value="misc">General</option>
+        <Select value={active.kind ?? ''} onChange={e => apply({ kind: (e.target.value || null) as HistoryFilters['kind'] })} className={cn(fieldCls, 'shrink-0')} aria-label="Type">
+          <option value="">All types</option>
+          <option value="general">General</option>
           <option value="show">Shows</option>
         </Select>
         {categoryKeys.length > 0 && (
-          <Select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className={cn(fieldCls, 'shrink-0')} aria-label="Category">
-            <option value="all">All categories</option>
+          <Select value={active.category ?? ''} onChange={e => apply({ category: e.target.value || null })} className={cn(fieldCls, 'shrink-0')} aria-label="Category">
+            <option value="">All categories</option>
             {categoryKeys.map(c => <option key={c} value={c}>{categoryLabel(moneySettings, c)}</option>)}
           </Select>
         )}
         {usedTags.length > 0 && (
-          <Select value={tagFilter} onChange={e => setTagFilter(e.target.value)} className={cn(fieldCls, 'shrink-0')} aria-label="Tag">
-            <option value="all">All tags</option>
+          <Select value={active.tag ?? ''} onChange={e => apply({ tag: e.target.value || null })} className={cn(fieldCls, 'shrink-0')} aria-label="Tag">
+            <option value="">All tags</option>
             {usedTags.map(t => <option key={t} value={t}>#{t}</option>)}
           </Select>
         )}
         {moneySettings.features.projects && usedProjects.length > 0 && (
-          <Select value={projectFilter} onChange={e => setProjectFilter(e.target.value)} className={cn(fieldCls, 'shrink-0')} aria-label="Project">
-            <option value="all">All projects</option>
+          <Select value={active.project ?? ''} onChange={e => apply({ project: e.target.value || null })} className={cn(fieldCls, 'shrink-0')} aria-label="Project">
+            <option value="">All projects</option>
             {usedProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         )}
@@ -269,17 +270,18 @@ export function FinanceHistoryList({ transactions, members, shows, budgets, show
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search entries…"
+            aria-label="Search entries"
             className={cn(fieldCls, 'w-full pl-9')}
           />
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-brand-200 py-16 text-center text-sm text-gray-500">
-          No entries match these filters.
+          {isFiltered ? 'No entries match these filters.' : 'No entries yet.'}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-brand-200 bg-white">
+        <div className={cn('overflow-x-auto rounded-2xl border border-brand-200 bg-white transition-opacity', isPending && 'opacity-60')} aria-busy={isPending}>
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-brand-100 bg-gray-50">
@@ -293,15 +295,14 @@ export function FinanceHistoryList({ transactions, members, shows, budgets, show
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-100">
-              {filtered.map((t, i) => {
+              {rows.map((t, i) => {
                 const showTitle = t.show_id ? showTitleById[t.show_id] : null
                 const badge = showTitle
                   ? { label: showTitle, kind: 'show' as const }
                   : t.category
                     ? { label: categoryLabel(moneySettings, t.category), kind: 'category' as const }
                     : undefined
-                const rb = runningBalances?.[t.id]
-                const startsMonth = i === 0 || monthKey(filtered[i - 1].date) !== monthKey(t.date)
+                const startsMonth = i === 0 || monthKey(rows[i - 1].date) !== monthKey(t.date)
                 return (
                   <Fragment key={t.id}>
                     {startsMonth && (
@@ -316,8 +317,8 @@ export function FinanceHistoryList({ transactions, members, shows, budgets, show
                       budgets={budgets}
                       payerName={holderOf(t)}
                       badge={badge}
-                      afterFundTotal={rb?.total}
-                      afterMemberBalance={rb?.memberBalance ?? undefined}
+                      afterFundTotal={t.after_total}
+                      afterMemberBalance={t.after_holder ?? undefined}
                     />
                   </Fragment>
                 )
@@ -326,6 +327,7 @@ export function FinanceHistoryList({ transactions, members, shows, budgets, show
           </table>
         </div>
       )}
+      <ShowMore shown={rows.length} count={page.count} />
     </div>
   )
 }
