@@ -264,8 +264,8 @@ export default function TutorialsPage() {
                   ))}
                 </ul>
                 {c.id !== 'start' && (
-                  <Link href={`/welcome#${c.id}`} className="lp-press lp-more mt-7 inline-flex items-center gap-1.5 text-sm font-bold" style={{ color: c.color }}>
-                    Back to {c.name} on the front page <ArrowRight className="lp-arrow h-4 w-4" aria-hidden />
+                  <Link href={`/pedalboard#${c.id}`} className="lp-press lp-more mt-7 inline-flex items-center gap-1.5 text-sm font-bold" style={{ color: c.color }}>
+                    See {c.name} on the pedalboard <ArrowRight className="lp-arrow h-4 w-4" aria-hidden />
                   </Link>
                 )}
               </div>

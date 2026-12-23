@@ -1,4 +1,4 @@
-// Shared by the front page and the tutorials page: the motion and hardware styles, the list of pedals (one per
+// Shared by the pedalboard and tutorials pages (the front page uses only SITE_CSS): the motion and hardware styles, the list of pedals (one per
 // part of Riggly), and the header and footer. Server-safe: no hooks.
 //
 // Motion rules (from the design skills): transform and opacity only; strong ease-out curves; things you can
@@ -185,7 +185,7 @@ export function SiteHeader({ engaged, current }: { engaged?: Record<string, bool
         {/* The signal chain: one LED per pedal, lit once the signal has reached it. Also a way to jump. */}
         <nav aria-label="Features" className="hidden items-center gap-0.5 lg:flex">
           {PEDALS.map(p => (
-            <Link key={p.id} href={current === 'tutorials' ? `#${p.id}` : `/welcome#${p.id}`} className="lp-press lp-hover-soft flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold xl:px-3 xl:text-[14px] text-[#fff]/70">
+            <Link key={p.id} href={current === 'tutorials' ? `#${p.id}` : `/pedalboard#${p.id}`} className="lp-press lp-hover-soft flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold xl:px-3 xl:text-[14px] text-[#fff]/70">
               <span className="lp-chain-led h-1.5 w-1.5 rounded-full" style={{ backgroundColor: !engaged || engaged[p.id] ? p.color : '#333', boxShadow: !engaged || engaged[p.id] ? `0 0 8px ${p.color}` : 'none' }} />
               {p.name}
             </Link>

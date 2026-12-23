@@ -1,6 +1,6 @@
 'use client'
 
-// The public front page. The hero is band admin chaos you can flick away by hand or clear by stomping the
+// The pedalboard tour (/pedalboard), once the front page. The hero is band admin chaos you can flick away by hand or clear by stomping the
 // footswitch. One patch cable (Signal.tsx) then runs from the hero's output jack through every pedal to the
 // sign-up button; each pedal's LED lights as you scroll down to it. Each pedal's screen is a carousel of the
 // app's screens for that part of Riggly, and its footswitch moves the carousel on.

@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Riggly demo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Manrope:wght@400;500;600;700&family=Yellowtail&display=block">
+<style>
+*{box-sizing:border-box;margin:0}body{background:#0b0b0b;color:#f2f2f2;font-family:Manrope;overflow:hidden}
+#s{position:relative;width:var(--w);height:var(--h);overflow:hidden}
+#s>*{position:absolute}.f{font-family:Fraunces;font-weight:700;letter-spacing:-.02em}
+.bg{inset:0}.cap{left:0;right:0;text-align:center;line-height:1.08;text-wrap:balance;padding:0 6%}
+.bub{border-radius:34px;padding:24px 36px;white-space:nowrap;font-size:40px}
+.card{background:#151515;border:2px solid #2a2a2a;border-radius:40px}
+.scr{padding:34px 34px}.scr h3{font-size:36px;margin-bottom:6px}.scr small{font-size:26px;color:#a3a3a3}
+.row{position:absolute;left:18px;right:18px;height:84px;border-radius:20px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:34px;font-weight:600}
+.row b{color:#7dd3a0;white-space:nowrap}
+.dot{width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.28);border:3px solid rgba(255,255,255,.85)}
+.ch{display:inline-flex;flex-direction:column;margin-right:.28em}.ch i{font-style:normal;font-size:.52em;line-height:1.3;color:#7dd3a0}
+.ln{display:flex;justify-content:space-between;gap:40px;padding:14px 0;font-size:44px;color:#a9c9b7}.ln b{color:#f2f2f2}
+.mini{padding:38px}.mini h4{font-size:30px;color:#7dd3a0;margin-bottom:20px}
+.it{display:flex;align-items:center;gap:18px;font-size:33px;padding:13px 0;white-space:nowrap}.ck{width:36px;height:36px;border-radius:50%;border:4px solid #8a8a8a;flex:none}
+</style><div id="s"></div>
+<script>
+const tall=location.hash==='#tall',W=tall?1080:1920,H=tall?1920:1080,S=document.getElementById('s');
+S.style.setProperty('--w',W+'px');S.style.setProperty('--h',H+'px');
+const A='#7dd3a0',INK='#0b0b0b',cl=x=>Math.max(0,Math.min(1,x));
+const out=x=>1-Math.pow(1-x,4),io=x=>x<.5?8*x**4:1-Math.pow(-2*x+2,4)/2;
+const p=(t,a,d,e=out)=>e(cl((t-a)/d)),mix=(a,b,x)=>a+(b-a)*x;
+const el=(html,css='',cls='')=>{const d=document.createElement('div');d.innerHTML=html;d.style.cssText=css;d.className=cls;S.append(d);return d};
+const put=(d,o,x=0,y=0,s=1,r=0)=>{d.style.opacity=o;d.style.visibility=o<=0?'hidden':'visible';d.style.transform=`translate(${x}px,${y}px) scale(${s}) rotate(${r}deg)`};
+const show=(t,a,b,i=.45,o=.35)=>Math.min(p(t,a,i),1-p(t,b-o,o));
+const CY=tall?1010:450; // middle of the picture area
+const LOGO=(h,c)=>`<svg viewBox="-18 22 270 126" style="height:${h}px;display:block;margin:auto"><text x="0" y="100" font-size="100" fill="${c}" style="font-family:Yellowtail">Riggly</text><path d="M-13.9 141 C69.6 145 174 143 248.2 133" fill="none" stroke="${c===INK?INK:A}" stroke-width="3.4" stroke-linecap="round"/></svg>`;
+const bg=el('','','bg'),bgs=[[0,[11,11,11]],[8,[18,41,30]],[20,[0,0,0]],[26,[14,36,25]],[34,[11,11,11]]];
+// 1 and 2: the chat, then the show
+const B=[['who has the setlist??',0,-3],['is soundcheck 5 or 6',1,2],['which key are we doing it in',0,1],['did anyone pay for the van',1,-2],['setlist_final_v3.jpg',0,2],['wait who’s free on the 20th',1,-1]].map(([x,me,r],i)=>{
+ const d=el(x,`background:${me?'#1f4a37':'#262626'}`,'bub');return{d,me,r,i}});
+const showCard=el(`<div class="f" style="font-size:${tall?80:76}px">The Blue Room</div><div style="font-size:36px;color:#a3a3a3;margin:14px 0 30px">Saturday, soundcheck 6:00 pm</div><div style="display:flex;gap:18px">${[['Setlist','14 songs'],['Length','62 min']].map(x=>`<div style="flex:1;background:#1f1f1f;border-radius:26px;padding:24px 28px"><div style="font-size:27px;color:#a3a3a3">${x[0]}</div><div class="f" style="font-size:46px;white-space:nowrap">${x[1]}</div></div>`).join('')}</div>`,`width:760px;padding:48px;left:${(W-760)/2}px`,'card');
+const logo2=el(LOGO(tall?230:190,'#f2f2f2'),'left:0;right:0');
+// 3 and 4: three screens
+const SW=tall?820:570,SH=tall?400:490,RS=tall?92:110,R0=tall?6:22,R=R0+(tall?152:158),names=[['Aria','On her laptop'],['Dev','On his tablet'],['Mira','On her phone']];
+const scr=names.map(([n,s],k)=>{const d=el(`<div style="display:flex;justify-content:space-between;align-items:baseline"><h3>${n}</h3><small>${s}</small></div>`,`width:${SW}px;height:${SH}px;left:0;top:0`,'card scr');
+ d.rows=[['Scarborough Fair','Em'],['Danny Boy','C'],['Greensleeves','Am']].map(([a,b])=>{const r=document.createElement('div');r.className='row';if(!tall)r.style.cssText='height:98px;font-size:40px';r.innerHTML=`<span>${a}</span><b>${b}</b>`;d.append(r);return r});return d});
+const finger=el('','left:-32px;top:-32px','dot');
+// 5: Stage mode
+const line=(l,f)=>`<div style="font-size:${f}px;font-weight:700;line-height:1.15;display:flex;flex-wrap:wrap;margin-bottom:.22em">${l.map(([c,w])=>`<span class="ch"><i>${c}</i>${w}</span>`).join('')}</div>`;
+const F5=tall?112:140,page=ls=>el(ls.map(l=>line(l,F5)).join(''),`left:${tall?80:170}px;width:${W-(tall?140:300)}px;top:${tall?660:230}px`);
+const st1=page([[['F♯m','Are you'],['E','going'],['F♯m','to']],[['A','Scarborough'],['B','Fair?']]]),st2=page([[['F♯m','Parsley,'],['A','sage,']],[['F♯m','rosemary'],['B','and thyme']]]);
+const stHead=el(`<div style="display:flex;justify-content:space-between;font-size:38px;color:#a3a3a3"><b style="color:#f2f2f2">Scarborough Fair</b><span>Saved offline</span></div>`,`left:${tall?80:170}px;right:${tall?80:170}px;top:${tall?560:120}px`);
+// 6: the split
+const costs=[['Fee','₹48,000'],['Sound hire','−₹8,000'],['Van','−₹3,000'],['Band fund, 10%','−₹3,700']].map(([a,b],i)=>el(`<span>${a}</span><b>${b}</b>`,tall?`left:140px;width:800px;top:${600+i*88}px`:`left:240px;width:640px;top:${250+i*92}px`,'ln'));
+const each=el('',tall?'left:0;right:0;top:1020px;text-align:center':'left:1010px;width:760px;top:250px;text-align:center');
+const people=['Aria','Dev','Kabir','Mira'].map((n,i)=>el(n,`width:170px;text-align:center;padding:18px 0;border-radius:99px;font-size:32px;font-weight:700;background:${A};color:${INK};left:${(tall?160:1010)+i*196-(tall?0:8)}px;top:${tall?1350:540}px`));
+// 7: three quick looks
+const MW=tall?800:530,minis=[
+ `<h4>Calendar</h4><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px">${[8,9,10,11,12,15,16,17,18,19].map(d=>`<div style="background:${d===10?'#ff9b8f':'#222'};color:${d===10?INK:'#cfcfcf'};border-radius:14px;height:84px;padding:10px 12px;font-size:26px;font-weight:700">${d}</div>`).join('')}</div><div style="font-size:33px;font-weight:600;margin-top:24px">Dev is away on the 10th</div>`,
+ `<h4>Tasks</h4><div class="it"><span class="ck" id="tick"></span><span id="tt">Invoice the venue</span></div><div class="it"><span class="ck"></span>Book the rehearsal room</div><div class="it"><span class="ck"></span>Restring the acoustic</div>`,
+ `<h4>Notes</h4><div style="font-size:36px;font-weight:700;margin-bottom:8px">Van checklist</div>${[['Merch box',1],['DI boxes',1],['Spare strings',0]].map(([x,d])=>`<div class="it" style="${d?'color:#a3a3a3;text-decoration:line-through':''}"><span class="ck" style="border-radius:10px;${d?`background:${A};border-color:${A}`:''}"></span>${x}</div>`).join('')}`].map((h,i)=>el(h,`width:${MW}px;height:${tall?380:390}px;left:${tall?140:135+i*560}px;top:${tall?490+i*410:255}px`,'card mini'));
+// 8: the end
+const flood=el('',`left:${W/2-60}px;top:${H/2-60}px;width:120px;height:120px;border-radius:50%;background:${A}`);
+const end=el(`${LOGO(tall?250:210,INK)}<div class="f" style="font-size:${tall?132:136}px;line-height:1;text-wrap:balance;margin:${tall?'70px 40px 50px':'44px 0 34px'}">The rig for every gig.</div><div style="font-size:${tall?56:50}px;font-weight:700">riggly.in</div>`,`left:0;right:0;text-align:center;color:${INK};top:${tall?560:250}px`);
+const caps=[[.3,4,'Saturday’s gig is in the group chat.'],[4.9,8,'Put it all in one place.'],[8.4,15,'Move a song. Everyone’s set moves.'],[15.2,20,'Raise the key. Nobody has to be told.'],[20.5,26,'On stage, it’s big. Even with no signal.'],[26.4,34,'Split the money before you’ve left.'],[34.3,39.1,'Who’s away, and who’s doing what.']]
+ .map(([a,b,x])=>[a,b,el(x,`font-size:${tall?84:72}px;${tall?'top:210px':'bottom:96px'}`,'cap f')]);
+window.seek=t=>{
+ let c=bgs[0][1];for(let i=1;i<bgs.length;i++){const k=p(t,bgs[i][0]-.3,.6,io);c=c.map((v,j)=>mix(v,bgs[i][1][j],k))}bg.style.background=`rgb(${c.map(Math.round)})`;
+ for(const[a,b,d]of caps)put(d,show(t,a,b),0,mix(26,0,p(t,a,.6)));
+ for(const{d,me,r,i}of B){const w=d.offsetWidth,a=.15+i*.42,k=p(t,3.9+i*.05,.75,io),L=tall?90:360,R=W-L-w;
+  const x=mix(me?R:L+(i%3)*24,(W-w)/2,k),y=mix((tall?560:110)+i*(tall?140:112),CY-45,k);put(d,Math.min(p(t,a,.3),1-p(t,4.45+i*.05,.25)),x,y+mix(40,0,p(t,a,.45)),mix(.9,1,p(t,a,.45))*mix(1,.4,k),r*(1-k))}
+ const o2=show(t,4.75,8,.5);put(showCard,o2,0,(tall?900:330)+mix(30,0,p(t,4.75,.7)),mix(.92,1,p(t,4.75,.7)));put(logo2,show(t,4.95,8,.5),0,(tall?560:80)+mix(20,0,p(t,4.95,.6)));
+ // screens
+ const third=p(t,15,.8,io),o3=(k)=>Math.min(p(t,k<2?8.2+k*.15:15.1,.5),1-p(t,19.7,.35));
+ const mv=[p(t,10,1.3,io),p(t,11.75,.7,io)],ks=[16.5,17.2,17.55];mv[2]=1;
+ scr.forEach((d,k)=>{let x,y;if(tall){x=(W-SW)/2;y=mix([560,1040,1500][k],[440,872,1304][k],third)}else{x=mix([W/2-SW-40,W/2+40,W+60][k],W/2-SW*1.5-36+k*(SW+36),third);y=CY-SH/2-10}
+  put(d,o3(k),x,y+mix(40,0,p(t,8.2+k*.15,.6)));d.style.borderColor=k===0?A:'#2a2a2a';
+  const lift=k===0?Math.min(p(t,9.6,.3),1-p(t,11.4,.3)):0,m=mv[k],ys=[m,1-m,2],flash=Math.max(k?Math.min(p(t,11.75,.2),1-p(t,13.2,.7)):lift,t>=ks[k]?1-p(t,ks[k]+1.7,.8):0);
+  if(k===2&&t<15)return;d.rows.forEach((r,i)=>{r.style.transform=`translateY(${ys[i]*RS+R0}px) scale(${i===0?1+lift*.05:1})`;r.style.zIndex=i===0?2:1;const f=i===0?flash:0;
+   r.style.background=f>0?`rgba(125,211,160,${f})`:(i===0&&lift?'#1f1f1f':'transparent');r.style.color=f>.5?INK:'#f2f2f2';r.lastChild.style.color=f>.5?INK:A;if(i===0)r.lastChild.textContent=t>=ks[k]?'F♯m':'Em'})});
+ { // the finger: drags the song, taps the key, swipes the page
+  let o=0,x=0,y=0,s=1;const sx=tall?(W-SW)/2:W/2-SW-40,sy=tall?560:CY-SH/2-10;
+  if(t>8.9&&t<12){o=Math.min(p(t,9,.4),1-p(t,11.6,.35));x=sx+SW*.56;y=sy+R+mv[0]*RS;s=1-.18*Math.min(p(t,9.55,.2),1-p(t,11.4,.2))}
+  else if(t>15.9&&t<17){o=Math.min(p(t,15.95,.3),1-p(t,16.7,.3));x=(tall?(W-SW)/2:W/2-SW*1.5-36)+SW-60;y=(tall?440:CY-SH/2-10)+R+RS;s=1-.22*Math.min(p(t,16.35,.15),1-p(t,16.55,.15))}
+  else if(t>22.3&&t<23.9){o=Math.min(p(t,22.4,.3),1-p(t,23.4,.3));x=mix(W*.78,W*.42,p(t,22.75,.7,io));y=tall?1300:720}
+  put(finger,o,x,y,s)}
+ const sw=p(t,22.85,.75,io),o5=show(t,20.3,26,.5);put(stHead,o5);put(st1,o5*(1-sw),-sw*W*(tall?1:.75),mix(30,0,p(t,20.3,.6)));put(st2,Math.min(o5,sw),(1-sw)*W*(tall?1:.75));
+ costs.forEach((d,i)=>put(d,show(t,26.6+i*.75,34,.4),0,mix(24,0,p(t,26.6+i*.75,.5))));
+ const cnt=p(t,29.6,1.5);each.innerHTML=`<div style="font-size:42px;color:#a9c9b7">Each of four</div><div class="f" style="font-size:${tall?200:180}px;line-height:1.15;color:${A};font-variant-numeric:tabular-nums">₹${Math.round(8325*cnt).toLocaleString('en-IN')}</div>`;put(each,show(t,29.4,34,.4));
+ people.forEach((d,i)=>put(d,show(t,31+i*.18,34,.35),0,0,mix(.7,1,p(t,31+i*.18,.45))));
+ minis.forEach((d,i)=>put(d,show(t,34.2+i*.7,39.2,.4),0,mix(60,0,p(t,34.2+i*.7,.6))));
+ const tk=t>=36.6;tick.style.background=tk?A:'transparent';tick.style.borderColor=tk?A:'#8a8a8a';tick.style.transform=`scale(${1+.3*Math.min(p(t,36.6,.12),1-p(t,36.72,.3))})`;tt.style.cssText=tk?'color:#a3a3a3;text-decoration:line-through':'';
+ const fl=p(t,38.9,.9,io);put(flood,fl>0?1:0,0,0,fl*Math.hypot(W,H)/110);put(end,p(t,39.5,.6),0,mix(40,0,p(t,39.5,.8)));
+};seek(0);
+window.ready=Promise.all(['700 40px Fraunces','400 40px Manrope','500 40px Manrope','600 40px Manrope','700 40px Manrope','40px Yellowtail'].map(f=>document.fonts.load(f,'Rig₹♯’−'))).then(()=>document.fonts.ready).then(()=>true);
+</script></html>
