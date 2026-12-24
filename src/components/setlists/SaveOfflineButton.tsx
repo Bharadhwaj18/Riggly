@@ -70,6 +70,7 @@ export function SaveOfflineButton({ setlistId, setlistTitle, items }: SaveOfflin
   const handleSave = () => { void save(false) }
 
   const handleRemove = async () => {
+    if (!window.confirm('Remove the offline copy? The setlist itself stays, but it won’t open without internet.')) return
     await removeSetlistOffline(setlistId)
     setSaved(false)
     toast('Removed from offline storage', 'success')

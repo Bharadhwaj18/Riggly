@@ -79,6 +79,8 @@ export function SetlistSongList({ setlistId, initialItems, readOnly = false }: S
   }
 
   const handleRemove = async (songId: string) => {
+    const title = items.find(i => i.song_id === songId)?.song.title ?? 'this song'
+    if (!window.confirm(`Remove “${title}” from this setlist? It stays in your songs.`)) return
     setItems(prev => prev.filter(i => i.song_id !== songId))
     try {
       await removeSongFromSetlist(setlistId, songId)

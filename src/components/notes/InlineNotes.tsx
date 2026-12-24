@@ -109,7 +109,7 @@ export function InlineNotes({ notes, showId, songId, canEdit, subject }: {
             {editing === n.id ? (
               <NoteForm initial={{ title: n.title, content: n.content ?? '', visibility: n.visibility }} busy={pending} onCancel={() => setEditing(null)}
                 onSave={v => run(() => updateNoteText(n.id, v), 'Note saved', () => setEditing(null))}
-                onDelete={() => run(() => deleteNote(n.id), 'Note deleted', () => setEditing(null))} />
+                onDelete={() => { if (window.confirm('Move this note to the Trash? It stays there for 30 days.')) run(() => deleteNote(n.id), 'Moved to Trash', () => setEditing(null)) }} />
             ) : (
               <button type="button" disabled={!canEdit} onClick={() => { setEditing(n.id); setAdding(false) }} aria-label={canEdit ? `Edit note: ${n.title || 'untitled'}` : undefined}
                 className={cn('group flex w-full items-start gap-2 rounded-xl px-2 py-2 text-left', canEdit ? 'hover:bg-brand-50' : 'cursor-default')}>

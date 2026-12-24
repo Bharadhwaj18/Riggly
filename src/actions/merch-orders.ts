@@ -94,6 +94,26 @@ export async function cancelOfflineOrder(id: string, reason: string): Promise<Re
   return setStatus(id, 'cancelled', { reason: why })
 }
 
+/** Removes an order as if it was never added. Website orders have to be cancelled first (the database checks). */
+export async function deleteMerchOrder(id: string): Promise<{ error?: string; moneyRemoved?: boolean }> {
+  const who = await approver()
+  if ('error' in who) return { error: who.error }
+  const { supabase, workspaceId } = who
+  const { data: order } = await supabase.from('merch_online_orders').select('sale_id').eq('id', id).eq('workspace_id', workspaceId).maybeSingle()
+  if (!order) return { error: 'That order is already gone.' }
+  const { data: proofs } = order.sale_id
+    ? await supabase.from('merch_payment_proofs').select('file_path').eq('sale_id', order.sale_id)
+    : { data: [] }
+  const { data, error } = await supabase.rpc('delete_merch_order', { p_order: id })
+  if (error) return { error: /delete_merch_order/.test(error.message) ? 'Deleting orders isn’t switched on yet. Run the delete order SQL first.' : friendly(error.message) }
+  // The payment photos go with the order. Best effort: a leftover private file is harmless.
+  if (proofs?.length) await supabase.storage.from('merch-payment-proofs').remove(proofs.map(p => p.file_path))
+  const moneyRemoved = (data as { money_removed: boolean }).money_removed
+  revalidatePath('/merch')
+  if (moneyRemoved) revalidatePath('/finance')
+  return { moneyRemoved }
+}
+
 async function setStatus(id: string, status: 'shipped' | 'cancelled', extra: { tracking?: string; carrier?: string; reason?: string }): Promise<Result> {
   const who = await approver()
   if ('error' in who) return { error: who.error }

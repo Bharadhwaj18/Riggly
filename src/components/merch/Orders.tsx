@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Mail, MapPin, Pencil, Phone, Plus, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, Mail, MapPin, Pencil, Phone, Plus, Trash2, Truck, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { CopyButton, CopyText } from '@/components/ui/Copy'
@@ -17,9 +17,9 @@ import { useToast } from '@/components/ui/Toaster'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { formatDateDMY } from '@/lib/dates'
 import { orderDetails, orderRef, phoneForCopy, shippingLabel } from '@/lib/copy'
-import { CARRIERS, carrierFrom, customerProblem, emailNote, EMPTY_CUSTOMER, trackingHint, type EmailOutcome, type OrderMethod } from '@/lib/merch-orders'
+import { CARRIERS, carrierFrom, customerProblem, deleteOrderBlocked, deleteOrderNote, emailNote, EMPTY_CUSTOMER, trackingHint, type EmailOutcome, type OrderMethod } from '@/lib/merch-orders'
 import { cancelOnlineOrder, shipOnlineOrder } from '@/actions/merch-online'
-import { cancelOfflineOrder, markOfflineOrderPaid, shipOfflineOrder, updateOfflineOrder } from '@/actions/merch-orders'
+import { cancelOfflineOrder, deleteMerchOrder, markOfflineOrderPaid, shipOfflineOrder, updateOfflineOrder } from '@/actions/merch-orders'
 import { ReasonButton } from '@/components/ui/ReasonButton'
 import { CustomerFields } from './CustomerFields'
 import { OrderPaymentFields } from './OrderPayment'
@@ -51,7 +51,7 @@ function originOf(o: Order): string {
   return `offline · ${o.payment === 'paid' && o.paid_at ? `paid ${dayOf(o.paid_at)}` : `added ${dayOf(o.created_at)}`}`
 }
 
-/** Every order to ship, from the band website or taken offline: who gets what, where it goes, and shipping or cancelling it. */
+/** Every order to ship, from the band website or taken offline: who gets what, where it goes, and shipping, cancelling or deleting it. */
 export function Orders({ orders, canAct, members, userId, workspaceId, proofsBySale }: {
   orders: Order[]
   canAct: boolean
@@ -61,6 +61,9 @@ export function Orders({ orders, canAct, members, userId, workspaceId, proofsByS
   proofsBySale: Record<string, string[]>
 }) {
   const { money } = useMoney()
+  const toast = useToast()
+  const router = useRouter()
+  const [deleting, setDeleting] = useState<string | null>(null)
   const toShip = orders.filter(o => o.status === 'paid').length
   const unpaid = orders.filter(isUnpaid).length
   const [filter, setFilter] = useState<Filter>(toShip ? 'paid' : 'all')
@@ -70,6 +73,16 @@ export function Orders({ orders, canAct, members, userId, workspaceId, proofsByS
   const [editing, setEditing] = useState<Order | null>(null)
   const shown = filter === 'all' ? orders : filter === 'unpaid' ? orders.filter(isUnpaid) : orders.filter(o => o.status === filter)
   const addButton = canAct && <Button size="sm" asChild><Link href="/merch/orders/new"><Plus className="h-4 w-4" />Add an order</Link></Button>
+
+  async function remove(o: Order) {
+    if (!window.confirm(`Delete ${o.customer_name}’s order? ${deleteOrderNote(o)}`)) return
+    setDeleting(o.id)
+    const res = await deleteMerchOrder(o.id)
+    setDeleting(null)
+    if (res.error) { toast(res.error, 'error'); return }
+    toast(res.moneyRemoved ? 'Order deleted. Its money was taken out of Finance.' : 'Order deleted', 'success')
+    router.refresh()
+  }
 
   if (orders.length === 0) {
     return (
@@ -175,12 +188,13 @@ export function Orders({ orders, canAct, members, userId, workspaceId, proofsByS
                 </p>
               )}
 
-              {canAct && o.status !== 'cancelled' && (
+              {canAct && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {o.status === 'paid' && <Button size="sm" onClick={() => setShipping(o)}><Truck className="h-4 w-4" />Mark shipped</Button>}
                   {isUnpaid(o) && <Button size="sm" variant={o.status === 'paid' ? 'secondary' : 'primary'} onClick={() => setPaying(o)}>Mark paid</Button>}
                   {isOffline(o) && o.status === 'paid' && <Button size="sm" variant="secondary" onClick={() => setEditing(o)}><Pencil className="h-4 w-4" />Edit details</Button>}
-                  <Button size="sm" variant="secondary" onClick={() => setCancelling(o)}>Cancel order</Button>
+                  {o.status !== 'cancelled' && <Button size="sm" variant="secondary" onClick={() => setCancelling(o)}>Cancel order</Button>}
+                  <ReasonButton size="sm" variant="ghost" className="ml-auto text-red-700" aria-label="Delete order" title="Delete order" blocked={deleteOrderBlocked(o)} loading={deleting === o.id} onClick={() => remove(o)}><Trash2 className="h-4 w-4" />{o.status === 'cancelled' && 'Delete'}</ReasonButton>
                 </div>
               )}
             </li>

@@ -156,6 +156,7 @@ export function AvatarEditor({ workspaceId, name, color, avatarUrl, open, onOpen
   }
 
   const removePhoto = () => {
+    if (!window.confirm('Remove the workspace photo?')) return
     setError(null)
     startTransition(async () => {
       const res = await setWorkspaceAvatar(null)

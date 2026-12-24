@@ -53,8 +53,8 @@ export function TransactionRow({ transaction: t, members, shows, budgets, payerN
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation()
-    // A move asks first (it removes both sides); anything else deletes at once, with an Undo on the toast.
-    if (isMove && !window.confirm('Undo this move? Both sides of it are removed.')) return
+    // Always asks first. An ordinary entry also gets an Undo on the toast afterwards.
+    if (!window.confirm(isMove ? 'Undo this move? Both sides of it are removed.' : `Delete “${t.description}”?`)) return
     setLeaving(true)
     window.setTimeout(() => startDeleteTransition(async () => {
       const result = await deleteTransaction(t.id)

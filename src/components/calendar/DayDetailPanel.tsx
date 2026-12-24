@@ -113,7 +113,8 @@ export function DayDetailPanel({ date, items, members, boards = [], nameById, re
     })
   }
 
-  const handleDeleteUnavailable = (id: string) => {
+  const handleDeleteUnavailable = (id: string, who: string) => {
+    if (!window.confirm(`Remove ${who}’s time away?`)) return
     startTransition(async () => {
       const result = await deleteUnavailability(id)
       if (result.error) toast(result.error, 'error')
@@ -135,7 +136,8 @@ export function DayDetailPanel({ date, items, members, boards = [], nameById, re
     })
   }
 
-  const handleDeleteEvent = (id: string) => {
+  const handleDeleteEvent = (id: string, title: string) => {
+    if (!window.confirm(`Delete “${title}”? This can’t be undone.`)) return
     startTransition(async () => {
       const result = await deleteCalendarEvent(id)
       if (result.error) toast(result.error, 'error')
@@ -181,7 +183,7 @@ export function DayDetailPanel({ date, items, members, boards = [], nameById, re
             <Row key={u.id} kind="off">
               <RowText title={nameById[u.member_id] ?? 'Someone'} sub={u.reason ?? undefined} />
               <WorkspaceTag name={wsLabel(u.workspace_id)} />
-              {!readOnly && <RemoveButton onClick={() => handleDeleteUnavailable(u.id)} disabled={isPending} />}
+              {!readOnly && <RemoveButton onClick={() => handleDeleteUnavailable(u.id, nameById[u.member_id] ?? 'Someone')} disabled={isPending} />}
             </Row>
           ))}
         </div>
@@ -194,7 +196,7 @@ export function DayDetailPanel({ date, items, members, boards = [], nameById, re
             <Row key={e.id} kind="event">
               <RowText title={e.title} sub={e.notes ?? undefined} />
               <WorkspaceTag name={wsLabel(e.workspace_id)} />
-              {!readOnly && <RemoveButton onClick={() => handleDeleteEvent(e.id)} disabled={isPending} />}
+              {!readOnly && <RemoveButton onClick={() => handleDeleteEvent(e.id, e.title)} disabled={isPending} />}
             </Row>
           ))}
         </div>

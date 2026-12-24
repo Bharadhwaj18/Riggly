@@ -64,7 +64,7 @@ export function TaskExtras({ task, c, stacked = false, hideDelete = false }: { t
               </button>
               <span className={cn('min-w-0 flex-1 text-sm', item.done && 'text-gray-400 line-through')}>{item.text}</span>
               {!c.readOnly && (
-                <button type="button" aria-label={`Remove ${item.text}`} onClick={() => saveChecklist(checklist.filter(i => i.id !== item.id))}
+                <button type="button" aria-label={`Remove ${item.text}`} onClick={() => { if (window.confirm(`Remove “${item.text}” from the checklist?`)) saveChecklist(checklist.filter(i => i.id !== item.id)) }}
                   className="rounded p-1 text-gray-300 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100">
                   <X className="h-3.5 w-3.5" />
                 </button>

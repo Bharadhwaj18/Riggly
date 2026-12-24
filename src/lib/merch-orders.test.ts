@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { orderRef } from './copy'
-import { carrierFrom, customerProblem, orderProblem } from './merch-orders'
+import { carrierFrom, customerProblem, orderProblem, deleteOrderBlocked, deleteOrderNote } from './merch-orders'
 
 const customer = { name: 'Asha', phone: '9876543210', email: '', address: '12, 4th Cross', city: 'Bengaluru', state: 'Karnataka', pincode: '560038' }
 const order = { customer, lines: [{ variantId: 'v', qty: 1 }], total: 800, payment: 'paid' as const, method: 'cash' as const }
@@ -49,5 +49,21 @@ describe('carrierFrom', () => {
     expect(carrierFrom(undefined)).toBe('India Post')
     expect(carrierFrom('')).toBe('India Post')
     expect(carrierFrom('Blue Dart')).toBe('India Post')
+  })
+})
+
+describe('deleting an order', () => {
+  const order = { source: 'offline', payment: 'paid', status: 'paid', refund_in_finance: false }
+  it('makes website orders be cancelled first', () => {
+    expect(deleteOrderBlocked({ ...order, source: 'website' })).toMatch(/Cancel/)
+    expect(deleteOrderBlocked({ ...order, source: 'website', status: 'shipped' })).toMatch(/Cancel/)
+    expect(deleteOrderBlocked({ ...order, source: 'website', status: 'cancelled' })).toBeNull()
+    expect(deleteOrderBlocked(order)).toBeNull()
+  })
+  it('says what happens to the stock and the money', () => {
+    expect(deleteOrderNote(order)).toMatch(/stock goes back.*out of Finance/)
+    expect(deleteOrderNote({ ...order, payment: 'giveaway', status: 'shipped' })).toMatch(/stock goes back, even though it was shipped/)
+    expect(deleteOrderNote({ ...order, status: 'cancelled' })).toMatch(/already back/)
+    expect(deleteOrderNote({ ...order, status: 'cancelled', refund_in_finance: true })).toMatch(/stays in Finance/)
   })
 })

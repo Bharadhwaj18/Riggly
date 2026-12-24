@@ -123,6 +123,7 @@ export function ProfilePhotoEditor({ userId, name, avatarUrl, open, onOpenChange
   }
 
   const remove = () => {
+    if (!window.confirm('Remove your profile photo?')) return
     setError(null)
     startTransition(async () => {
       const res = await setProfileAvatar(null)

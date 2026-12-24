@@ -73,3 +73,19 @@ const EMAIL_NOTES: Record<EmailOutcome, string> = {
   off: 'This workspace doesn’t send customer emails, so let them know yourself.',
 }
 export const emailNote = (e: EmailOutcome | undefined): string => (e ? EMAIL_NOTES[e] : '')
+
+type DeletableOrder = { source: string; payment: string; status: string; refund_in_finance: boolean }
+
+/** Why an order can't be deleted yet, or null. A website order's customer has to hear about it, which cancelling does. */
+export function deleteOrderBlocked(o: DeletableOrder): string | null {
+  return o.source === 'website' && o.status !== 'cancelled' ? 'Cancel this website order first, so the customer is told. Then you can delete it.' : null
+}
+
+/** What deleting an order does, for the "are you sure?" question. */
+export function deleteOrderNote(o: DeletableOrder): string {
+  const does = o.status === 'cancelled'
+    ? o.refund_in_finance ? 'Its money stays in Finance, so take the refund off there if you haven’t yet.' : 'Its stock is already back.'
+    : o.payment === 'paid' ? 'Its stock goes back and any money approved for it comes out of Finance. The customer isn’t told.'
+      : `Its stock goes back${o.status === 'shipped' ? ', even though it was shipped' : ''}. The customer isn’t told.`
+  return `${does} This can’t be undone.`
+}

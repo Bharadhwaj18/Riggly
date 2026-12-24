@@ -2277,6 +2277,10 @@ export type Database = {
         Args: { p_order: string; p_details: Json }
         Returns: undefined
       }
+      delete_merch_order: {
+        Args: { p_order: string }
+        Returns: Json
+      }
       set_offline_order_status: {
         Args: { p_order: string; p_status: string; p_tracking?: string; p_reason?: string }
         Returns: Json

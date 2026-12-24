@@ -150,7 +150,7 @@ export function NoteCard({ note, checklistItems, authorLine, links, isMine, inTr
               <button type="button" onClick={() => run(() => toggleArchive(note.id, !note.archived_at))} className={iconBtn} aria-label={note.archived_at ? 'Unarchive' : 'Archive'}>
                 {note.archived_at ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
               </button>
-              <button type="button" onClick={() => run(() => deleteNote(note.id), 'Moved to Trash')} className={cn(iconBtn, 'hover:bg-red-50 hover:text-red-500')} aria-label="Move to Trash"><Trash2 className="h-4 w-4" /></button>
+              <button type="button" onClick={() => { if (window.confirm('Move this note to the Trash? It stays there for 30 days.')) run(() => deleteNote(note.id), 'Moved to Trash') }} className={cn(iconBtn, 'hover:bg-red-50 hover:text-red-500')} aria-label="Move to Trash"><Trash2 className="h-4 w-4" /></button>
             </>
           )}
         </div>

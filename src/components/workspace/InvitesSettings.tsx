@@ -131,6 +131,7 @@ export function InvitesSettings({ invites, workspaceName, offSections = [], item
   }
 
   const revoke = (id: string) => {
+    if (!window.confirm('Cancel this link? Anyone who hasn’t used it yet won’t be able to.')) return
     setError(null)
     startTransition(async () => {
       const res = await revokeInvite(id)
