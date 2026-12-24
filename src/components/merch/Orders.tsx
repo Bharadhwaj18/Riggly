@@ -10,13 +10,14 @@ import { CopyButton, CopyText } from '@/components/ui/Copy'
 import { Input } from '@/components/ui/Input'
 import { Label } from '@/components/ui/Label'
 import { Modal } from '@/components/ui/Modal'
+import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { StatusPill, type PillTone } from '@/components/ui/StatusPill'
 import { useToast } from '@/components/ui/Toaster'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { formatDateDMY } from '@/lib/dates'
 import { orderDetails, orderRef, phoneForCopy, shippingLabel } from '@/lib/copy'
-import { customerProblem, emailNote, EMPTY_CUSTOMER, type EmailOutcome, type OrderMethod } from '@/lib/merch-orders'
+import { CARRIERS, carrierFrom, customerProblem, emailNote, EMPTY_CUSTOMER, trackingHint, type EmailOutcome, type OrderMethod } from '@/lib/merch-orders'
 import { cancelOnlineOrder, shipOnlineOrder } from '@/actions/merch-online'
 import { cancelOfflineOrder, markOfflineOrderPaid, shipOfflineOrder, updateOfflineOrder } from '@/actions/merch-orders'
 import { ReasonButton } from '@/components/ui/ReasonButton'
@@ -199,15 +200,16 @@ function ShipModal({ order, onClose }: { order: Order | null; onClose: () => voi
   const toast = useToast()
   const router = useRouter()
   const [tracking, setTracking] = useState('')
+  const [carrier, setCarrier] = useState<string>(CARRIERS[0])
   const [pending, setPending] = useState(false)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!order) return
     const offline = isOffline(order)
-    if (!offline && !tracking.trim()) { toast('Add the India Post tracking number.', 'info'); return }
+    if (!offline && !tracking.trim()) { toast('Add the tracking number.', 'info'); return }
     setPending(true)
-    const res: { error?: string; email?: EmailOutcome; refundInFinance?: boolean } = offline ? await shipOfflineOrder(order.id, tracking) : await shipOnlineOrder(order.id, tracking)
+    const res: { error?: string; email?: EmailOutcome; refundInFinance?: boolean } = offline ? await shipOfflineOrder(order.id, tracking, carrier) : await shipOnlineOrder(order.id, tracking, carrier)
     setPending(false)
     if (res.error) { toast(res.error, 'error'); return }
     toast(`Marked shipped. ${offline ? emailNote(res.email) : 'The customer has been emailed the tracking number.'}`, 'success')
@@ -220,8 +222,14 @@ function ShipModal({ order, onClose }: { order: Order | null; onClose: () => voi
     <Modal open={!!order} onOpenChange={open => { if (!open) onClose() }} title="Mark shipped" description={order ? subtitleOf(order) : undefined} className="max-w-[440px] rounded-2xl">
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <Label htmlFor="ship-tracking">India Post tracking number{order && isOffline(order) ? ' (optional)' : ''}</Label>
-          <Input id="ship-tracking" value={tracking} onChange={e => setTracking(e.target.value)} placeholder="e.g. EK123456789IN" autoFocus />
+          <Label htmlFor="ship-carrier">Shipped with</Label>
+          <Select id="ship-carrier" value={carrier} onChange={e => setCarrier(e.target.value)}>
+            {CARRIERS.map(name => <option key={name} value={name}>{name}</option>)}
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="ship-tracking">{carrierFrom(carrier)} tracking number{order && isOffline(order) ? ' (optional)' : ''}</Label>
+          <Input id="ship-tracking" value={tracking} onChange={e => setTracking(e.target.value)} placeholder={trackingHint(carrierFrom(carrier))} autoFocus />
         </div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>Back</Button>

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getWorkspaceContext, isMerchApprover } from '@/lib/workspace'
 import { callWebsite, storeConfig } from '@/lib/store-api'
+import { carrierFrom } from '@/lib/merch-orders'
 
 type Result = { error?: string; refundInFinance?: boolean }
 
@@ -22,12 +23,12 @@ async function orderFor(id: string): Promise<{ error: string } | { websiteOrderI
   return { websiteOrderId: order.website_order_id }
 }
 
-export async function shipOnlineOrder(id: string, tracking: string): Promise<Result> {
+export async function shipOnlineOrder(id: string, tracking: string, carrier?: string): Promise<Result> {
   const trackingNumber = (tracking ?? '').trim().slice(0, 200)
-  if (!trackingNumber) return { error: 'Add the India Post tracking number.' }
+  if (!trackingNumber) return { error: 'Add the tracking number.' }
   const order = await orderFor(id)
   if ('error' in order) return order
-  const res = await callWebsite('/api/store/orders/ship', { orderId: order.websiteOrderId, tracking: trackingNumber })
+  const res = await callWebsite('/api/store/orders/ship', { orderId: order.websiteOrderId, tracking: trackingNumber, carrier: carrierFrom(carrier) })
   revalidatePath('/merch')
   return res.ok ? {} : { error: res.error }
 }

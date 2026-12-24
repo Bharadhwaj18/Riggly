@@ -29,6 +29,20 @@ export interface OfflineOrderInput {
 /** What happened to the customer's email: sent, tried and failed, they gave no address, or this workspace sends none. */
 export type EmailOutcome = 'sent' | 'failed' | 'no_address' | 'off'
 
+/** Couriers an order can ship with (the band website has the same list). */
+export const CARRIERS = ['India Post', 'Delhivery'] as const
+export type Carrier = (typeof CARRIERS)[number]
+
+/** The courier a name means. Orders shipped before there was a choice were all India Post, so that is the default. */
+export function carrierFrom(value: unknown): Carrier {
+  return /delhivery/i.test(String(value ?? '')) ? 'Delhivery' : 'India Post'
+}
+
+/** A hint for the tracking number box. */
+export function trackingHint(carrier: Carrier): string {
+  return carrier === 'Delhivery' ? 'Tracking (waybill) number' : 'e.g. EK123456789IN'
+}
+
 export const EMPTY_CUSTOMER: OrderCustomer = { name: '', phone: '', email: '', address: '', city: '', state: '', pincode: '' }
 
 /** What's missing or wrong in the customer's details, or null. */

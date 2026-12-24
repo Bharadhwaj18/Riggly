@@ -6,7 +6,7 @@ import { getWorkspaceContext, isMerchApprover } from '@/lib/workspace'
 import { callWebsite, storeConfig } from '@/lib/store-api'
 import { notifyLowStock } from '@/lib/merch-alerts'
 import { proofProblem } from '@/lib/merch-proofs'
-import { customerProblem, orderProblem, type EmailOutcome, type OfflineOrderInput, type OrderCustomer, type OrderMethod } from '@/lib/merch-orders'
+import { carrierFrom, customerProblem, orderProblem, type EmailOutcome, type OfflineOrderInput, type OrderCustomer, type OrderMethod } from '@/lib/merch-orders'
 
 // Orders taken offline: in person, by message or by phone. The database functions do the work and check who's asking;
 // website orders keep going through merch-online.ts.
@@ -84,8 +84,8 @@ export async function updateOfflineOrder(id: string, customer: OrderCustomer): P
 }
 
 /** Marks it shipped, then emails the customer. The tracking number is optional: some are handed over in person. */
-export async function shipOfflineOrder(id: string, tracking: string): Promise<Result> {
-  return setStatus(id, 'shipped', { tracking: (tracking ?? '').trim().slice(0, 200) })
+export async function shipOfflineOrder(id: string, tracking: string, carrier?: string): Promise<Result> {
+  return setStatus(id, 'shipped', { tracking: (tracking ?? '').trim().slice(0, 200), carrier: carrierFrom(carrier) })
 }
 
 export async function cancelOfflineOrder(id: string, reason: string): Promise<Result> {
@@ -94,7 +94,7 @@ export async function cancelOfflineOrder(id: string, reason: string): Promise<Re
   return setStatus(id, 'cancelled', { reason: why })
 }
 
-async function setStatus(id: string, status: 'shipped' | 'cancelled', extra: { tracking?: string; reason?: string }): Promise<Result> {
+async function setStatus(id: string, status: 'shipped' | 'cancelled', extra: { tracking?: string; carrier?: string; reason?: string }): Promise<Result> {
   const who = await approver()
   if ('error' in who) return { error: who.error }
   const { supabase, workspaceId } = who
@@ -118,7 +118,7 @@ async function setStatus(id: string, status: 'shipped' | 'cancelled', extra: { t
     if (!order.email) email = 'no_address'
     else {
       const res = await callWebsite('/api/store/orders/email', {
-        kind: status, tracking: extra.tracking || null, reason: extra.reason || null,
+        kind: status, tracking: extra.tracking || null, carrier: extra.carrier || null, reason: extra.reason || null,
         order: {
           id: order.website_order_id, customerName: order.customer_name, email: order.email, address: order.address, city: order.city,
           state: order.state, pincode: order.pincode, lines: order.lines, total: Number(order.total), payment: order.payment,
