@@ -32,7 +32,7 @@ export function PersonalMoneyOverview({ data, currentId }: { data: PersonalFinan
     startPaying(async () => {
       const res = await markPendingPaymentPaid(p.id)
       setBusy(null)
-      if (res.error) { toast(res.error, 'error'); return }
+      if (res.error) { toast(res.error, 'error'); router.refresh(); return }
       toast('Marked as paid', 'success')
       router.refresh()
     })

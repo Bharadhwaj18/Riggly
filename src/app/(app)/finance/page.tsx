@@ -20,6 +20,7 @@ import { AddTransactionModal } from '@/components/finance/AddTransactionModal'
 import { TransactionRow } from '@/components/finance/TransactionRow'
 import { ExportModal } from '@/components/finance/ExportModal'
 import { ReimburseButton } from '@/components/finance/ReimburseButton'
+import { RefreshOnReturn } from '@/components/layout/RefreshOnReturn'
 import { PendingPaymentsBanner } from '@/components/finance/PendingPaymentsBanner'
 import { AccountPayouts, OwedToYou } from '@/components/finance/AccountPayouts'
 import { BudgetsSection } from '@/components/finance/BudgetsSection'
@@ -140,6 +141,7 @@ export default async function FinancePage() {
 
   return (
     <FinanceExtrasProvider projects={projects} knownTags={knownTags} accounts={accounts}>
+    <RefreshOnReturn />
     <div className="space-y-5">
       <PageHeader
         title="Finance"

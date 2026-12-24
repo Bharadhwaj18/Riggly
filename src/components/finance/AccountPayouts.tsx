@@ -33,7 +33,8 @@ function MarkPaidButton({ payment, payerName, payeeName, mode, label }: {
   const submit = () => {
     startTransition(async () => {
       const res = await markPendingPaymentPaid(payment.id, reference)
-      if (res.error) { toast(res.error, 'error'); return }
+      // Often it's already marked paid by the other person: refresh so the page stops offering it.
+      if (res.error) { toast(res.error, 'error'); router.refresh(); return }
       toast('Marked as paid', 'success')
       setOpen(false)
       router.refresh()

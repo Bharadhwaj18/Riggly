@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { CloudOff, RefreshCw } from 'lucide-react'
 import { savedAgo, isNetworkError, OFFLINE_MESSAGE } from '@/lib/offline'
+import { isUpdatedError, UPDATED_MESSAGE } from '@/lib/app-updated'
 import { useToast } from '@/components/ui/Toaster'
 import { useOnline } from '@/hooks/useOnline'
 
@@ -25,7 +26,8 @@ async function worker() {
  * - a bar when there's no internet, or when the page is a saved copy (the service worker marks those with
  *   window.__RIGGLY_SAVED_AT), saying how old it is;
  * - while online, asks the service worker to keep the page just opened and the key pages fresh (see sw.js);
- * - anything that needed the internet and failed shows "You're offline..." instead of a raw error.
+ * - anything that needed the internet and failed shows "You're offline..." instead of a raw error, and anything
+ *   tapped on a page from before an update offers to reload.
  */
 export function OfflineBar() {
   const online = useOnline()
@@ -63,6 +65,11 @@ export function OfflineBar() {
   // A change that needed the internet and failed outright: explain it rather than letting it vanish.
   useEffect(() => {
     const onRejection = (e: PromiseRejectionEvent) => {
+      if (isUpdatedError(e.reason)) {
+        e.preventDefault()
+        toast(UPDATED_MESSAGE, 'error', { label: 'Reload', onClick: () => location.reload() })
+        return
+      }
       if (!isNetworkError(e.reason)) return
       e.preventDefault()
       toast(OFFLINE_MESSAGE, 'error')

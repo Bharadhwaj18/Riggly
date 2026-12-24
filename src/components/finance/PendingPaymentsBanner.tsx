@@ -2,6 +2,7 @@
 
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import { markPendingPaymentPaid } from '@/actions/pending-payments'
 import { useToast } from '@/components/ui/Toaster'
@@ -25,6 +26,7 @@ export function PendingPaymentsBanner({ payments, profiles }: Props) {
   const { money: fmt } = useMoney()
   const [isPending, startTransition] = useTransition()
   const toast = useToast()
+  const router = useRouter()
 
   // A plain function prop isn't serializable across the server/client
   // boundary — pass the raw profiles instead and resolve names in here
@@ -37,7 +39,7 @@ export function PendingPaymentsBanner({ payments, profiles }: Props) {
     startTransition(async () => {
       for (const id of ids) {
         const result = await markPendingPaymentPaid(id)
-        if (result.error) { toast(result.error, 'error'); return }
+        if (result.error) { toast(result.error, 'error'); router.refresh(); return }
       }
       toast('Marked as paid', 'success')
     })

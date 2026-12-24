@@ -89,7 +89,7 @@ export function NotificationBell({ notifications, tone = 'sidebar' }: Props) {
     startTransition(async () => {
       const res = await markPendingPaymentPaid(paymentId)
       setConfirming(null)
-      if (res.error) { toast(res.error, 'error'); return }
+      if (res.error) { toast(res.error, 'error'); router.refresh(); return }
       toast('Marked as paid', 'success')
       router.refresh()
     })
