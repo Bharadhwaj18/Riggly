@@ -176,6 +176,14 @@ describe('recurring occurrences', () => {
     expect(nextOccurrence({ frequency: 'monthly', start_date: '2026-01-05' }, '2026-10-15')).toBe('2026-11-05')
     expect(nextOccurrence({ frequency: 'monthly', start_date: '2026-01-05', end_date: '2026-10-10' }, '2026-10-15')).toBeNull()
   })
+
+  it('keeps going for years, and adds at most the latest 120 at once', () => {
+    const weekly = { frequency: 'weekly' as const, start_date: '2020-01-01' }
+    const dates = occurrences(weekly, '2026-12-30')
+    expect(dates).toHaveLength(120)
+    expect(dates.at(-1)).toBe('2026-12-30')
+    expect(nextOccurrence(weekly, '2026-12-26')).toBe('2026-12-30')
+  })
 })
 
 import { summarise, groupTotals } from './totals'

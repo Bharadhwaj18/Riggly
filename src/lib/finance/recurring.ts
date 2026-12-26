@@ -23,8 +23,9 @@ function daysInMonth(y: number, m: number) {
 
 /**
  * Every date a rule falls on, from its start up to and including `until` (and its own end date, if
- * set). A monthly rule that starts on the 31st lands on the last day of shorter months. Capped, so a
- * rule with a start date far in the past can't create an unbounded number of entries at once.
+ * set). A monthly rule that starts on the 31st lands on the last day of shorter months. Capped to the
+ * latest ones, so a rule with a start date far in the past can't create an unbounded number of entries
+ * at once, and a long-running one never stops.
  */
 export function occurrences(rule: { frequency: RecurringFrequency; start_date: string; end_date?: string | null }, until: string): string[] {
   const last = rule.end_date && rule.end_date < until ? rule.end_date : until
@@ -32,7 +33,7 @@ export function occurrences(rule: { frequency: RecurringFrequency; start_date: s
   const start = parts(rule.start_date)
   const out: string[] = []
 
-  for (let i = 0; out.length < MAX_OCCURRENCES; i++) {
+  for (let i = 0; ; i++) {
     let date: string
     if (rule.frequency === 'weekly') {
       const t = Date.UTC(start.y, start.m - 1, start.d) + i * 7 * 86400000
@@ -49,7 +50,7 @@ export function occurrences(rule: { frequency: RecurringFrequency; start_date: s
     if (date > last) break
     out.push(date)
   }
-  return out
+  return out.slice(-MAX_OCCURRENCES)
 }
 
 /** The next date a rule will add an entry, after `today`, or null if it has ended. */

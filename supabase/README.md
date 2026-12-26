@@ -41,3 +41,14 @@ so apply the migration first if the new code depends on it.
 
 Every push to `main` that touches `supabase/migrations/` also starts a full backup
 (`.github/workflows/backup.yml`).
+
+## Testing a change
+
+`npm test` also runs `supabase/tests/`: the live database's structure (`schema.sql`, no data) plus every migration newer than
+it, on a database in memory. So a new migration is tested before anyone runs it.
+
+After running a migration live, once the backup has finished:
+
+```bash
+npm run test:db:refresh                    # updates supabase/tests/schema.sql from the latest backup (needs gh)
+```
