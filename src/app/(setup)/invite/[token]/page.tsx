@@ -49,6 +49,9 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       })
     : null
   const { data: { user } } = await getCachedUser()
+  // Someone already in this workspace: the link adds to what they have (the database does the adding).
+  const { data: myRole } = user ? await supabase.rpc('invite_my_role', { p_token: token }) : { data: null }
+  const isAdmin = myRole === 'owner' || myRole === 'admin'
   const loginHref = `/login?next=${encodeURIComponent(`/invite/${token}`)}`
 
   return (
@@ -83,14 +86,18 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
             {typeof invite.member_count === 'number' && invite.member_count > 0 && (
               <p className="mt-1 text-sm text-gray-500">{invite.member_count} {invite.member_count === 1 ? 'member' : 'members'} already in</p>
             )}
-            <span className="mt-4 inline-flex rounded-full bg-brand-100 px-3 py-1 text-xs font-bold text-brand-700">
+            {myRole ? (
+              <p className="mt-4 text-sm font-semibold text-gray-800">
+                {isAdmin ? 'You’re already an admin here, so you can open everything.' : 'You’re already in this workspace. This link adds to what you can open, and nothing you have is taken away.'}
+              </p>
+            ) : <span className="mt-4 inline-flex rounded-full bg-brand-100 px-3 py-1 text-xs font-bold text-brand-700">
               You’ll join as {invite.invite_role === 'admin' ? 'an Admin' : invite.invite_role === 'guest' ? 'a Guest' : 'a Member'}
-            </span>
-            {canOpen && (
+            </span>}
+            {canOpen && !isAdmin && (
               <div className="mt-3 text-sm text-gray-600">
                 {canOpen.length === 0 ? <p>An admin will choose what you can open after you join.</p> : (
                   <>
-                    <p>You’ll be able to open:</p>
+                    <p>{myRole ? 'This link shares:' : 'You’ll be able to open:'}</p>
                     <ul className="mt-1 space-y-0.5 font-semibold text-gray-800">{canOpen.map(line => <li key={line}>{line}</li>)}</ul>
                   </>
                 )}
@@ -100,7 +107,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
 
             {user ? (
               <div className="mt-6 space-y-2">
-                <AcceptInviteButton token={token} />
+                <AcceptInviteButton token={token} label={isAdmin ? 'Open workspace' : myRole ? 'Add to my access' : undefined} />
                 <p className="pt-1 text-xs text-gray-400">Signed in as {user.email}</p>
               </div>
             ) : (

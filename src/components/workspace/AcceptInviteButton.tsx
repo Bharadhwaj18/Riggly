@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { acceptInvite, dismissPendingInvite } from '@/actions/workspace'
 import { Button } from '@/components/ui/Button'
 
-export function AcceptInviteButton({ token }: { token: string }) {
+export function AcceptInviteButton({ token, label = 'Join workspace' }: { token: string; label?: string }) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
@@ -25,7 +25,7 @@ export function AcceptInviteButton({ token }: { token: string }) {
 
   return (
     <div className="space-y-2">
-      <Button onClick={accept} loading={pending} className="w-full">Join workspace</Button>
+      <Button onClick={accept} loading={pending} className="w-full">{label}</Button>
       <Button variant="secondary" className="w-full" disabled={pending}
         onClick={() => startTransition(async () => { await dismissPendingInvite(); router.push('/') })}>Not now</Button>
       {error && <p className="text-xs text-red-600">{error}</p>}

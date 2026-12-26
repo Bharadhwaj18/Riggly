@@ -2399,6 +2399,7 @@ export type Database = {
       revoke_workspace_invite: { Args: { p_invite: string }; Returns: undefined }
       accept_workspace_invite: { Args: { p_token: string }; Returns: string }
       join_with_invite: { Args: { p_token: string }; Returns: string }
+      invite_my_role: { Args: { p_token: string }; Returns: string | null }
       invite_sections: { Args: { p_token: string }; Returns: Json }
       invite_access: { Args: { p_token: string }; Returns: Json }
       create_invite: {
