@@ -23,6 +23,8 @@ export const getCachedUser = cache(async (): Promise<{ data: { user: User | null
       app_metadata: claims.app_metadata ?? {},
       user_metadata: claims.user_metadata ?? {},
       created_at: '',
+      // True for someone trying the demo without an account.
+      is_anonymous: claims.is_anonymous === true,
     } as unknown as User
     return { data: { user }, error: null }
   }

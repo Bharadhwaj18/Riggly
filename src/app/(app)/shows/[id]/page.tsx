@@ -16,6 +16,9 @@ import { DateTile } from '@/components/ui/DateTile'
 import { DeleteShowButton } from '@/components/shows/DeleteShowButton'
 import { ShowDocuments } from '@/components/shows/ShowDocuments'
 import { AddTransactionModal } from '@/components/finance/AddTransactionModal'
+import { lateTotal } from '@/lib/finance/late-entries'
+import { netToSplit } from '@/lib/finance/pending-entries'
+import { PendingEntries } from '@/components/finance/PendingEntries'
 import { computeTds } from '@/lib/finance/tds'
 import { todayISO } from '@/lib/shows'
 import { countdownLabel } from '@/lib/dates'
@@ -53,7 +56,7 @@ export default async function ShowDetailPage({ params }: Props) {
   const { id } = await params
   const supabase = await createClient()
 
-  const [show, { data: { user } }, profiles, { data: txns }, { data: setlist }, { data: documents }, ctx, { data: merchSales }, { data: merchMoves }, { data: merchKit }] = await Promise.all([
+  const [show, { data: { user } }, profiles, { data: txns }, { data: setlist }, { data: documents }, ctx, { data: merchSales }, { data: merchMoves }, { data: merchKit }, { data: pendingRows }] = await Promise.all([
     getCachedShow(id),
     getCachedUser(),
     getCachedAllProfiles(),
@@ -64,6 +67,7 @@ export default async function ShowDetailPage({ params }: Props) {
     supabase.from('merch_sales').select('status, cash_amount, upi_amount, card_amount, online_amount').eq('show_id', id),
     supabase.from('merch_stock_moves').select('qty, reason').eq('show_id', id).in('reason', ['sale', 'giveaway']),
     supabase.from('merch_kits').select('id, status').eq('show_id', id).maybeSingle(),
+    supabase.from('pending_entries').select('*').eq('show_id', id).order('date').order('created_at'),
   ])
 
   if (!show) notFound()
@@ -78,6 +82,8 @@ export default async function ShowDetailPage({ params }: Props) {
 
   const net = (txns ?? []).reduce((s, t) => s + t.amount, 0)
   const isSplit = !!show.split_at
+  // Money added after the split went to the Band Fund, not into anyone's share.
+  const late = lateTotal(txns ?? [], show.split_at)
   // An enquiry that fell through: kept for the record, never counted for money.
   const lost = didntHappen(show)
   const showHasQuote = show.booking_status ? show.booking_status !== 'Inquiry' : show.fee != null
@@ -228,6 +234,8 @@ export default async function ShowDetailPage({ params }: Props) {
               <p className="mb-3 text-sm text-gray-400">No transactions logged for this show yet.</p>
             )}
 
+            <PendingEntries inShow entries={pendingRows ?? []} members={members} shows={[show]} currentUserId={user?.id ?? ''} canEdit={ctx?.current.sections.finance === 'edit'} />
+
             <AddTransactionModal members={members} shows={[show]} lockedShow={{ id: show.id, title: show.title }} />
           </section>
 
@@ -343,7 +351,7 @@ export default async function ShowDetailPage({ params }: Props) {
             <div>
               <p className="font-bold">{isSplit ? 'This show is split' : 'Split this show'}</p>
               <p className="mt-0.5 text-xs text-hero-muted">
-                {isSplit ? 'Everyone has been credited their share.' : net > 0 ? 'Payment is logged, ready to split.' : 'Log the payment first, then split.'}
+                {isSplit ? `Everyone has been credited their share.${late === 0 ? '' : ` ${fmt(Math.abs(late))} added since ${late > 0 ? 'went into' : 'came out of'} the ${moneySettings.fundName}.`}` : netToSplit(txns ?? [], pendingRows ?? []) > 0 ? 'Payment is logged, ready to split.' : 'Log the payment first, then split.'}
               </p>
             </div>
             {!isSplit && (

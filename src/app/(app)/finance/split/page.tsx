@@ -5,14 +5,14 @@ import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireWorkspaceId } from '@/lib/workspace'
-import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceTotals, getCachedUser } from '@/lib/data'
+import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceTotals, getCachedPendingEntries, getCachedUser } from '@/lib/data'
 import { activeAccounts } from '@/lib/finance/accounts'
 import { byId } from '@/lib/finance/ledger'
 import { allRows } from '@/lib/supabase/all-rows'
 import { todayISO, isUpcoming } from '@/lib/shows'
 import { SplitWizard } from '@/components/finance/SplitWizard'
 import { PageHeader } from '@/components/ui/PageHeader'
-import type { FinanceTransaction } from '@/types/finance'
+import type { FinanceTransaction, PendingEntry } from '@/types/finance'
 
 export default async function SplitPage() {
   const denied = await sectionGuard('finance')
@@ -20,13 +20,14 @@ export default async function SplitPage() {
   const supabase = await createClient()
   const ws = await requireWorkspaceId()
 
-  const [{ data: { user } }, profiles, { data: unsplitShows }, totals, allAccounts, settings] = await Promise.all([
+  const [{ data: { user } }, profiles, { data: unsplitShows }, totals, allAccounts, settings, pendingEntries] = await Promise.all([
     getCachedUser(),
     getCachedAllProfiles(),
     supabase.from('shows').select('*').eq('workspace_id', ws).is('split_at', null).order('show_date', { ascending: false }),
     getCachedFinanceTotals(),
     getCachedFinanceAccounts(),
     getCachedFinanceSettings(),
+    getCachedPendingEntries(),
   ])
   const accountList = settings.features.accounts ? allAccounts : []
   const acctBalances = byId(totals.accounts, a => a.balance)
@@ -55,6 +56,9 @@ export default async function SplitPage() {
     supabase.from('finance_transactions').select('*', { count: 'exact' }).eq('workspace_id', ws).in('show_id', showIds).order('created_at').order('id').range(from, to))
   const txnsByShow: Record<string, FinanceTransaction[]> = {}
   for (const t of showTxns) if (t.show_id) (txnsByShow[t.show_id] ??= []).push(t)
+  // Payments still pending for them: what's still to be paid is set aside before sharing.
+  const pendingByShow: Record<string, PendingEntry[]> = {}
+  for (const p of pendingEntries) if (p.show_id) (pendingByShow[p.show_id] ??= []).push(p)
 
   // Each member's current overall balance — the "standing balance" the
   // reimbursement floor checks against. Transactions tagged to shows in
@@ -81,6 +85,7 @@ export default async function SplitPage() {
         members={members}
         realNames={realNames}
         txnsByShow={txnsByShow}
+        pendingByShow={pendingByShow}
         memberBalances={balances}
         memberFundBalances={fundBalances}
         accounts={payingAccounts}

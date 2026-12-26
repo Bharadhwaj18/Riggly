@@ -1,5 +1,6 @@
 'use client'
 
+import { guestUploadProblem } from '@/lib/guest'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { FileText, Upload, Trash2, Download } from 'lucide-react'
@@ -45,6 +46,8 @@ export function ShowDocuments({ showId, userId, documents }: Props) {
     setBusy(true)
     try {
       const supabase = createClient()
+      const guest = await guestUploadProblem(supabase)
+      if (guest) { toast(guest, 'info'); return }
       const filePath = `${userId}/${crypto.randomUUID()}-${safeName(file.name)}`
       const mimeType = file.type || 'application/octet-stream'
       const { error: uploadError } = await supabase.storage.from(DOCUMENT_BUCKET).upload(filePath, file, { contentType: mimeType })

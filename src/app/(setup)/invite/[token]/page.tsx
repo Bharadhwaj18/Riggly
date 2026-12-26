@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getCachedUser } from '@/lib/auth-cache'
+import { isGuest } from '@/lib/guest'
 import { Button } from '@/components/ui/Button'
 import { AcceptInviteButton } from '@/components/workspace/AcceptInviteButton'
 import { BrandMark } from '@/components/ui/BrandMark'
@@ -48,7 +49,9 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         return level === 'view' ? sec.label + ' (view only)' : sec.label
       })
     : null
-  const { data: { user } } = await getCachedUser()
+  const { data: { user: signedIn } } = await getCachedUser()
+  // Joining needs an account, so someone trying the demo without one is asked to make it first.
+  const user = isGuest(signedIn) ? null : signedIn
   // Someone already in this workspace: the link adds to what they have (the database does the adding).
   const { data: myRole } = user ? await supabase.rpc('invite_my_role', { p_token: token }) : { data: null }
   const isAdmin = myRole === 'owner' || myRole === 'admin'

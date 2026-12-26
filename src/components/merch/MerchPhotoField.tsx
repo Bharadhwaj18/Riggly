@@ -1,5 +1,6 @@
 'use client'
 
+import { guestUploadProblem } from '@/lib/guest'
 import { useRef, useState } from 'react'
 import { Globe, ImagePlus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -42,7 +43,10 @@ export async function uploadMerchPhoto(workspaceId: string, file: File): Promise
   const out = await shrink(file).catch(() => null)
   if (!out) return { error: 'Couldn’t read that picture. Try a JPG or PNG.' }
   const path = `${workspaceId}/${crypto.randomUUID()}.${out.type === 'image/webp' ? 'webp' : 'jpg'}`
-  const storage = createClient().storage.from(MERCH_PHOTO_BUCKET)
+  const supabase = createClient()
+  const guest = await guestUploadProblem(supabase)
+  if (guest) return { error: guest }
+  const storage = supabase.storage.from(MERCH_PHOTO_BUCKET)
   const { error } = await storage.upload(path, out.blob, { contentType: out.type, upsert: false })
   if (error) {
     return { error: /bucket not found|not found/i.test(error.message) ? 'Photo uploads aren’t switched on yet. Run the merch photos SQL first.' : error.message }

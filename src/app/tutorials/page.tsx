@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { APP_NAME } from '@/lib/brand'
+import { TryDemoButton } from '@/components/demo/TryDemoButton'
 import { Carousel } from '../welcome/Carousel'
 import { PEDALS, SITE_CSS, SiteFooter, SiteHeader } from '../welcome/site'
 import { SCREENS } from './screens'
@@ -293,9 +294,10 @@ export default function TutorialsPage() {
 
         <section className="border-t border-[#fff]/[.07] pt-16 text-center">
           <h2 className="font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">Try it in the demo band</h2>
-          <p className="mx-auto mt-4 max-w-md text-[#fff]/55">Sign up and you’ll land in a demo band with sample data. {APP_NAME} is free while in early access.</p>
+          <p className="mx-auto mt-4 max-w-md text-[#fff]/55">Your own copy, full of sample data. No account needed. {APP_NAME} is free while in early access.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/login?mode=signup" className="lp-press lp-cta rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-extrabold text-[#0b0b0b]">Get {APP_NAME}</Link>
+            <TryDemoButton className="lp-press lp-cta rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-extrabold text-[#0b0b0b]">Try the demo band</TryDemoButton>
+            <Link href="/login?mode=signup" className="lp-press lp-hover-soft rounded-full px-5 py-3 text-sm font-bold text-[#fff]/80 shadow-[inset_0_0_0_1px_rgba(255,255,255,.15)]">Get {APP_NAME}</Link>
             <Link href="/welcome" className="lp-press lp-hover-soft rounded-full px-5 py-3 text-sm font-bold text-[#fff]/80 shadow-[inset_0_0_0_1px_rgba(255,255,255,.15)]">Front page</Link>
           </div>
         </section>

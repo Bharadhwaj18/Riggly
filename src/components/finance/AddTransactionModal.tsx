@@ -6,15 +6,18 @@ import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { addTransaction, deleteTransaction, updateTransaction, addShow } from '@/actions/finance'
+import { addPendingEntry, deletePendingEntry, makeEntryPending, settlePendingEntry, updatePendingEntry } from '@/actions/pending-entries'
 import { useToast } from '@/components/ui/Toaster'
 import { activeCategories, categoryLabel, REIMBURSEMENT_KEY, type FinanceSettings } from '@/lib/finance/settings'
 import { useFinanceExtras, useMoney } from '@/components/finance/FinanceSettingsContext'
 import { accountIdOf, accountValue, isAccountValue } from '@/lib/finance/accounts'
 import { loadLastEntry, resolveLastEntry, saveLastEntry } from '@/lib/finance/last-entry'
 import { enqueueEntry, isNetworkError, type EntryPayload } from '@/lib/finance/offline-queue'
+import { countedInSplit, lateEntryProblem } from '@/lib/finance/late-entries'
+import { setAsideInSplit } from '@/lib/finance/pending-entries'
 import { cn } from '@/lib/utils'
 import { todayISO } from '@/lib/shows'
-import type { FinanceProject, FinanceTransaction } from '@/types/finance'
+import type { FinanceProject, FinanceTransaction, PendingEntry } from '@/types/finance'
 import type { Show } from '@/types/shows'
 import type { Budget } from '@/types/budget'
 import { Select } from '@/components/ui/Select'
@@ -28,6 +31,8 @@ interface Props {
   budgets?: Budget[]
   /** Present = edit this transaction instead of creating a new one. */
   transaction?: FinanceTransaction
+  /** Present = edit this payment that's still pending. */
+  pendingEntry?: PendingEntry
   /** Present = pin this transaction to one specific show — used for "add a missed expense" from inside that show's own review (e.g. the Split screen). Hides the Tag/Which-show pickers since both are already implied. */
   lockedShow?: { id: string; title: string }
   /** Controlled visibility — pass both to drive this from outside (e.g. a whole tappable row opening it) instead of the built-in pencil trigger, which is skipped entirely when these are provided. */
@@ -56,7 +61,7 @@ function firstCategory(settings: FinanceSettings, dir: 'credit' | 'debit') {
   return activeCategories(settings, dirKey(dir))[0]?.key ?? 'misc'
 }
 
-function fieldsFrom(settings: FinanceSettings, transaction: FinanceTransaction | undefined, lockedShow?: { id: string; title: string }, presetHolder?: string) {
+function fieldsFrom(settings: FinanceSettings, transaction: FinanceTransaction | PendingEntry | undefined, lockedShow?: { id: string; title: string }, presetHolder?: string) {
   if (!transaction) {
     return {
       category: firstCategory(settings, 'credit'),
@@ -70,6 +75,7 @@ function fieldsFrom(settings: FinanceSettings, transaction: FinanceTransaction |
       budgetId: NO_BUDGET,
       tags: [] as string[],
       projectId: '',
+      paid: true,
     }
   }
   const dir = (transaction.amount >= 0 ? 'credit' : 'debit') as 'credit' | 'debit'
@@ -85,10 +91,11 @@ function fieldsFrom(settings: FinanceSettings, transaction: FinanceTransaction |
     budgetId: transaction.budget_id ?? NO_BUDGET,
     tags: transaction.tags ?? [],
     projectId: transaction.project_id ?? '',
+    paid: 'recorded_by' in transaction,
   }
 }
 
-export function AddTransactionModal({ members, shows, budgets = [], transaction, lockedShow, open: controlledOpen, onOpenChange, fab, projects: projectsProp, knownTags: knownTagsProp, presetHolder }: Props) {
+export function AddTransactionModal({ members, shows, budgets = [], transaction: realEntry, pendingEntry, lockedShow, open: controlledOpen, onOpenChange, fab, projects: projectsProp, knownTags: knownTagsProp, presetHolder }: Props) {
   const { settings, symbol, needsApproval, canApprove, workspaceId } = useMoney()
   const extras = useFinanceExtras()
   const projects = projectsProp ?? extras.projects
@@ -96,16 +103,14 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
   // Accounts this entry can go to: the active ones, plus the one it's already in (even if archived since).
   // Only admins and treasurers change what's in an account, so when editing, everyone else keeps to themselves. A new
   // entry from anyone else can still ask for an account: it waits for approval.
+  const transaction = realEntry ?? pendingEntry
   const isEdit = !!transaction
   const accountChoices = settings.features.accounts && (canApprove || !isEdit) ? extras.accounts.filter(a => !a.archived || a.id === transaction?.account_id) : []
   const isControlled = controlledOpen !== undefined && onOpenChange !== undefined
-  const unsplitShows = shows.filter(s => !s.split_at)
-  // Editing a transaction tagged to an already-split show still needs that
-  // show in the list (just to display correctly), even though it can't be
-  // picked as a destination for anything else.
-  const availableShows = isEdit && transaction?.show_id && !unsplitShows.some(s => s.id === transaction.show_id)
-    ? [...unsplitShows, ...shows.filter(s => s.id === transaction.show_id)]
-    : unsplitShows
+  // A new entry can go on any show. An older one can't be moved onto a show that was split after it was made.
+  const availableShows = realEntry
+    ? shows.filter(s => s.id === realEntry.show_id || !countedInSplit(realEntry, s.split_at))
+    : shows
 
   const [internalOpen, setInternalOpen] = useState(false)
   const open = isControlled ? controlledOpen : internalOpen
@@ -122,6 +127,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
   const formRef = useRef<HTMLFormElement>(null)
 
   const { category, showId, memberId, amount, dir, description, date, budgetId, tags, projectId } = fields
+  const pending = !fields.paid && category !== REIMBURSEMENT_KEY
   const forShow = showId !== NO_SHOW
   const set = <K extends keyof typeof fields>(key: K, value: typeof fields[K]) =>
     setFields(prev => ({ ...prev, [key]: value }))
@@ -182,7 +188,15 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
   const budgetOptions = budgets.filter(b => b.status === 'active' || b.id === transaction?.budget_id)
   const showBudgetField = !forShow && dir === 'debit' && !isReimbursement && budgetOptions.length > 0
 
+  // On a show that's already split, an entry goes to the Band Fund and can't be paid back from the split.
+  const chosenShow = shows.find(s => s.id === showId)
+  const counted = !!transaction && transaction.show_id === showId
+    && (realEntry ? countedInSplit(realEntry, chosenShow?.split_at) : setAsideInSplit(transaction, chosenShow?.split_at))
+  const lateOnSplit = !!chosenShow?.split_at && !counted
+  const lateProblem = lateOnSplit ? lateEntryProblem(chosenShow.split_at, category) : null
+
   const canSubmit = !!category
+    && !lateProblem
     && (showId !== NEW_SHOW || newShowTitle.trim() !== '')
     && !!amount
     && (!isReimbursement || (memberId !== AUTO && memberId !== ''))
@@ -192,6 +206,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
     const amt = parseFloat(amount)
     if (!canSubmit || !amt || amt <= 0) return
     const noSignal = () => typeof navigator !== 'undefined' && !navigator.onLine
+    if (pending && noSignal()) { toast('Connect to the internet to save a pending payment.', 'error'); return }
     if (showId === NEW_SHOW && noSignal()) { toast('Connect to the internet to add a new show.', 'error'); return }
 
     startTransition(async () => {
@@ -226,11 +241,24 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
       // No signal, or the request never left the phone: a new entry is kept here and added once back online.
       const queueEntry = (p: EntryPayload) => (enqueueEntry(workspaceId, p) ? { queued: true } : { error: 'No signal, and this phone can’t save it for later. Try again when you’re online.' })
       let result: { error?: string; pending?: boolean; id?: string; queued?: boolean }
-      if (!isEdit && noSignal()) {
+      if (pendingEntry || pending) {
+        // Still pending, just paid, or logged too early: one saves the details, the other moves it across.
+        try {
+          if (pendingEntry) {
+            result = await updatePendingEntry(pendingEntry.id, payload)
+            if (!result.error && !pending) result = await settlePendingEntry(pendingEntry.id, date)
+          } else if (realEntry) {
+            result = await updateTransaction(realEntry.id, payload)
+            if (!result.error) result = await makeEntryPending(realEntry.id)
+          } else {
+            result = await addPendingEntry(payload)
+          }
+        } catch { toast('Something went wrong. Try again.', 'error'); return }
+      } else if (!isEdit && noSignal()) {
         result = queueEntry(payload)
       } else {
         try {
-          result = isEdit ? await updateTransaction(transaction.id, payload) : await addTransaction(payload)
+          result = realEntry ? await updateTransaction(realEntry.id, payload) : await addTransaction(payload)
         } catch (e) {
           if (isEdit || !isNetworkError(e)) { toast('Something went wrong. Try again.', 'error'); return }
           result = queueEntry(payload)
@@ -240,10 +268,10 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
       if (result.error) {
         toast(result.error, 'error')
       } else {
-        const message = isEdit ? 'Entry updated' : result.queued ? 'Saved offline' : result.pending ? 'Sent for approval' : 'Entry added'
+        const message = pending ? (isEdit ? 'Saved as pending' : 'Added to pending payments') : pendingEntry ? (dir === 'credit' ? 'Marked as received' : 'Marked as paid') : isEdit ? 'Entry updated' : result.queued ? 'Saved offline' : result.pending ? 'Sent for approval' : 'Entry added'
         // A new entry that counted straight away can be taken back from the toast.
         const createdId = !isEdit ? result.id : undefined
-        toast(result.queued ? 'Saved on this phone. It’ll be added when you’re back online.' : message, result.queued ? 'info' : 'success', createdId ? { label: 'Undo', onClick: () => { void deleteTransaction(createdId).then(r => { if (r.error) toast(r.error, 'error') }) } } : undefined)
+        toast(result.queued ? 'Saved on this phone. It’ll be added when you’re back online.' : message, result.queued ? 'info' : 'success', createdId ? { label: 'Undo', onClick: () => { void (pending ? deletePendingEntry(createdId) : deleteTransaction(createdId)).then(r => { if (r.error) toast(r.error, 'error') }) } } : undefined)
         if (!isEdit) {
           saveLastEntry(workspaceId, { dir: effectiveDir, category: isReimbursement ? null : category, holder: !isReimbursement && isAccountValue(memberId) ? memberId : '' })
         }
@@ -291,7 +319,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
       <Modal
         open={open}
         onOpenChange={setOpen}
-        title={isEdit ? 'Edit entry' : lockedShow ? `Add expense — ${lockedShow.title}` : 'Add money in or out'}
+        title={pendingEntry ? 'Edit pending payment' : isEdit ? 'Edit entry' : lockedShow ? `Add expense — ${lockedShow.title}` : 'Add money in or out'}
         className="max-w-[480px] rounded-2xl"
       >
         {saved ? (
@@ -303,7 +331,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
           </div>
         ) : (
         <form ref={formRef} onSubmit={e => { e.preventDefault(); submit(false) }} className="space-y-5">
-          {(needsApproval || (isAccountValue(memberId) && !canApprove)) && !isEdit && (
+          {(needsApproval || (isAccountValue(memberId) && !canApprove)) && !isEdit && !pending && (
             <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm font-semibold text-amber-900">An admin or treasurer will approve this before it counts.</p>
           )}
           {/* 1. In or out — the one choice everything else follows from. */}
@@ -379,9 +407,26 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
                 <option value="" disabled>Choose a person</option>
                 {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </Select>
-              <p className="mt-1 text-xs text-gray-500">
+              {!lateProblem && <p className="mt-1 text-xs text-gray-500">
                 Paid back to them in full when the show is split — never taken from their {settings.fundName} balance.
-              </p>
+              </p>}
+            </div>
+          )}
+
+          {/* Has it happened yet? Until it has, it sits in Pending payments and nobody's balance counts it. */}
+          {!isReimbursement && (
+            <div>
+              <p className={labelCls}>{dir === 'credit' ? 'Has it come in?' : 'Has it been paid?'}</p>
+              <div className="flex flex-wrap gap-1.5">
+                <Chip active={!pending} onClick={() => setFields(prev => ({ ...prev, paid: true, date: pendingEntry && !prev.paid ? todayISO() : prev.date }))}>{dir === 'credit' ? 'Yes, received' : 'Yes, paid'}</Chip>
+                <Chip active={pending} onClick={() => set('paid', false)}>Not yet, it’s pending</Chip>
+              </div>
+              {pending && (
+                <p className="mt-1.5 text-xs text-gray-500">
+                  {dir === 'credit' ? 'It doesn’t count in any balance until you mark it as received.' : 'It doesn’t come out of any balance until you mark it as paid.'}
+                  {forShow && !chosenShow?.split_at && (dir === 'credit' ? ' If the show is split before then, it goes to the ' + settings.fundName + ' when it comes in.' : ' If the show is split before then, this amount is set aside first.')}
+                </p>
+              )}
             </div>
           )}
 
@@ -403,8 +448,13 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
                   autoFocus
                 />
               )}
-              {forShow && <p className="mt-1 text-xs text-gray-500">It will be counted when that show’s money is split.</p>}
+              {forShow && !pending && !chosenShow?.split_at && <p className="mt-1 text-xs text-gray-500">It will be counted when that show’s money is split.</p>}
             </div>
+          )}
+          {lateOnSplit && (
+            <p role="status" className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm font-semibold text-amber-900">
+              {lateProblem ?? `This show is already split. ${!pending ? 'This' : dir === 'credit' ? 'When it comes in, this' : 'When it’s paid, this'} ${dir === 'credit' ? 'goes into' : 'comes out of'} the ${settings.fundName}, and nobody’s share changes.`}
+            </p>
           )}
 
           {/* Where the money goes: an account, me, or someone else */}
@@ -414,7 +464,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
             const others = members.filter(m => !m.isYou)
             return (
               <div>
-                <p className={labelCls}>{dir === 'credit' ? 'Received into' : 'Paid from'}</p>
+                <p className={labelCls}>{pending ? (dir === 'credit' ? 'Who will get the money?' : 'Who will pay it?') : dir === 'credit' ? 'Received into' : 'Paid from'}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {accountChoices.map(a => (
                     <Chip key={a.id} active={memberId === accountValue(a.id)} onClick={() => set('memberId', accountValue(a.id))}>
@@ -433,13 +483,13 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
                     {others.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </Select>
                 )}
-                <p className="mt-1.5 text-xs text-gray-500">
+                {!pending && <p className="mt-1.5 text-xs text-gray-500">
                   {chosen
                     ? (dir === 'credit' ? `Goes straight into ${chosen.name}.` : `Comes straight out of ${chosen.name}. Nobody needs paying back.`)
                     : memberId === AUTO
                       ? (dir === 'credit' ? 'You’re holding this money for the band.' : 'You paid this yourself, so the band owes you it back.')
                       : ''}
-                </p>
+                </p>}
               </div>
             )
           })()}
@@ -448,7 +498,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
           <div className="grid grid-cols-2 gap-3">
             {!isReimbursement && accountChoices.length === 0 && (
               <div>
-                <label htmlFor="entry-member" className={labelCls}>{dir === 'credit' ? 'Who got the money?' : 'Who paid?'}</label>
+                <label htmlFor="entry-member" className={labelCls}>{pending ? (dir === 'credit' ? 'Who will get it?' : 'Who will pay it?') : dir === 'credit' ? 'Who got the money?' : 'Who paid?'}</label>
                 <Select id="entry-member" value={memberId} onChange={e => set('memberId', e.target.value)} className={inputCls}>
                   <option value={AUTO}>Me</option>
                   {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -456,7 +506,7 @@ export function AddTransactionModal({ members, shows, budgets = [], transaction,
               </div>
             )}
             <div className={cn((isReimbursement || accountChoices.length > 0) && 'col-span-2')}>
-              <label htmlFor="entry-date" className={labelCls}>When?</label>
+              <label htmlFor="entry-date" className={labelCls}>{pending ? 'Due when?' : 'When?'}</label>
               <input id="entry-date" type="date" value={date} onChange={e => set('date', e.target.value)} className={inputCls} />
             </div>
           </div>

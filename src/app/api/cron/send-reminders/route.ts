@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { isOutsiderRow } from '@/lib/merch-crew'
 import { sendPushToProfile } from '@/lib/push'
 import { todayISO } from '@/lib/shows'
+import { GUEST_DEMO_DAYS } from '@/lib/guest'
 import { addDaysISO, formatDateDMY } from '@/lib/dates'
 
 // Read notifications are cleared after this long; unread ones after a year.
@@ -129,5 +130,9 @@ export async function GET(request: NextRequest) {
     .delete({ count: 'exact' })
     .lt('created_at', daysAgo(UNREAD_RETENTION_DAYS))
 
-  return NextResponse.json({ ok: true, sent, purged: (purgedRead ?? 0) + (purgedOld ?? 0) })
+  // People who tried the demo without an account: they and their demo band go after a few days.
+  const { data: guests, error: guestsErr } = await supabase.rpc('delete_old_guests', { p_days: GUEST_DEMO_DAYS })
+  if (guestsErr) console.error('Couldn’t clear old guest demos:', guestsErr.message)
+
+  return NextResponse.json({ ok: true, sent, guests: guests ?? 0, purged: (purgedRead ?? 0) + (purgedOld ?? 0) })
 }

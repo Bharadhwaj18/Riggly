@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import type { Database } from '@/types/database'
+import { isGuest } from '@/lib/guest'
 import { safeNextPath } from '@/lib/safe-redirect'
 import { PENDING_INVITE_COOKIE } from '@/lib/workspace-shared'
 
@@ -60,7 +61,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  if (effectiveUser && isAuthRoute) {
+  // Someone trying the demo without an account can still open sign-in, to make one.
+  if (effectiveUser && isAuthRoute && !isGuest(effectiveUser)) {
     return NextResponse.redirect(new URL(safeNextPath(request.nextUrl.searchParams.get('next')), request.url))
   }
 

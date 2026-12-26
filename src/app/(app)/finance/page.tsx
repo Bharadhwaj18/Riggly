@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { sectionGuard } from '@/lib/section-guard'
 import { createClient } from '@/lib/supabase/server'
-import { getCachedPersonalFinance, getCachedAllProfiles, getCachedUser, getCachedPendingPayments, getCachedFinanceSettings, getCachedFinanceProjects, getCachedRecurring, getCachedFinanceRequests, getCachedFinanceAccounts, getCachedFinanceTotals, getCachedBudgetEntries } from '@/lib/data'
+import { getCachedPersonalFinance, getCachedAllProfiles, getCachedUser, getCachedPendingPayments, getCachedFinanceSettings, getCachedFinanceProjects, getCachedRecurring, getCachedFinanceRequests, getCachedPendingEntries, getCachedFinanceAccounts, getCachedFinanceTotals, getCachedBudgetEntries } from '@/lib/data'
 import { MoveMoneyButton } from '@/components/finance/MoveMoneyButton'
 import { checkState, checkStatusText, latestChecks, toCheck } from '@/lib/finance/reconcile'
 import { byId } from '@/lib/finance/ledger'
@@ -25,6 +25,8 @@ import { PendingPaymentsBanner } from '@/components/finance/PendingPaymentsBanne
 import { AccountPayouts, OwedToYou } from '@/components/finance/AccountPayouts'
 import { BudgetsSection } from '@/components/finance/BudgetsSection'
 import { fmt, fmtSigned, BAR_FILL, DEBIT_TEXT } from '@/components/finance/money'
+import { PendingEntries } from '@/components/finance/PendingEntries'
+import { netToSplit, toComeIn } from '@/lib/finance/pending-entries'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -47,7 +49,7 @@ export default async function FinancePage() {
   const personalOverview = ctx?.current.workspace.type === 'personal' ? await getCachedPersonalFinance() : null
   const canEditSettings = ctx?.current.role === 'owner' || ctx?.current.role === 'admin'
 
-  const [{ data: { user } }, profiles, totals, { data: recentTxns, error: recentError }, budgetEntries, { data: shows }, pendingPayments, { data: budgets }, requests, { data: checkRows }] = await Promise.all([
+  const [{ data: { user } }, profiles, totals, { data: recentTxns, error: recentError }, budgetEntries, { data: shows }, pendingPayments, { data: budgets }, requests, { data: checkRows }, pendingEntries] = await Promise.all([
     getCachedUser(),
     getCachedAllProfiles(),
     getCachedFinanceTotals(),
@@ -60,6 +62,7 @@ export default async function FinancePage() {
     settings.features.accounts
       ? supabase.from('finance_account_checks').select('*').eq('workspace_id', ws).order('checked_on', { ascending: false }).order('created_at', { ascending: false }).limit(50)
       : Promise.resolve({ data: null }),
+    getCachedPendingEntries(),
   ])
 
   if (recentError) throw new Error(recentError.message)
@@ -94,7 +97,9 @@ export default async function FinancePage() {
   const maxBal = Math.max(...holders.map(h => Math.abs(h.balance)), 1)
   const memberNameById = Object.fromEntries(profiles.map(p => [p.id, p.id === user?.id ? 'You' : (p.display_name ?? 'Member')]))
 
-  const showNets = byId(totals.shows, s => s.net)
+  const pendingFor = (showId: string) => pendingEntries.filter(p => p.show_id === showId)
+  // What's still to be paid for a show is set aside before it's split.
+  const showNets = byId(totals.shows, s => netToSplit([{ amount: s.net }], pendingFor(s.id)))
   const showReceived = byId(totals.shows, s => s.received)
 
   // A show that hasn't happened yet has nothing to split — keep it out of
@@ -116,6 +121,8 @@ export default async function FinancePage() {
     ? moneyShows
         .filter(s => s.fee != null && s.fee > 0 && !s.fee_received && s.show_date && s.show_date <= today)
         .sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? ''))
+        // A fee already listed under Pending payments isn't listed twice.
+        .filter(s => !toComeIn(pendingFor(s.id)).length || s.fee! - (showReceived[s.id] ?? 0) - toComeIn(pendingFor(s.id)).reduce((n, p) => n + p.amount, 0) > 0)
         .map(s => ({ id: s.id, title: s.title, date: s.show_date!, fee: s.fee!, received: showReceived[s.id] ?? 0 }))
     : []
 
@@ -178,6 +185,8 @@ export default async function FinancePage() {
       <FinanceRequests requests={requests} currentUserId={user?.id ?? ''}
         nameById={Object.fromEntries(profiles.map(p => [p.id, p.display_name ?? 'Member']))}
         showTitleById={Object.fromEntries((shows ?? []).map(s => [s.id, s.title]))} />
+
+      <PendingEntries entries={pendingEntries} members={memberOptions} shows={moneyShows} budgets={budgets ?? []} currentUserId={user?.id ?? ''} canEdit={ctx?.current.sections.finance === 'edit'} />
 
       <nav aria-label="Money tools" className="flex flex-wrap gap-2">
         {tools.map(t => (

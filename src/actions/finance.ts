@@ -1,5 +1,7 @@
 'use server'
 
+import { changesHowItCounts, countedInSplit } from '@/lib/finance/late-entries'
+import { accountColumn, validateTransactionWrite, type TransactionInput } from '@/lib/finance/entry-rules'
 import { formatMoney } from '@/lib/finance/settings'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -20,72 +22,6 @@ async function moneyText(n: number) {
 
 async function requireTreasurer(): Promise<string | null> {
   if (!(await isCurrentTreasurer())) return 'Only a treasurer can do this.'
-  return null
-}
-
-interface TransactionInput {
-  /** A member's pocket. Null with an account_id: the entry belongs to that account instead. */
-  member_id: string | null
-  /** A band account (bank account, cash box). Never together with a member. */
-  account_id?: string | null
-  amount: number
-  description: string
-  category?: string | null
-  show_id?: string | null
-  budget_id?: string | null
-  date?: string
-  tags?: string[]
-  project_id?: string | null
-}
-
-/**
- * The account column for a write. Sent only when an account is involved (or when accounts are on and an entry is
- * moving back to a member), so a workspace that never uses accounts never touches the column.
- */
-function accountColumn(accountId: string | null | undefined, accountsOn: boolean): { account_id?: string | null } {
-  if (accountId) return { account_id: accountId }
-  return accountsOn ? { account_id: null } : {}
-}
-
-/**
- * Shared by add and update. A debit is always allowed to take a member's
- * balance below zero, show-tagged or not — there's no up-front check for
- * it. A negative balance just means they're owed a reimbursement; the
- * Finance page flags it live (anyone currently below ₹0), and a show-tagged
- * front also gets made whole automatically when that show is split (see
- * lib/finance/settlement.ts's computeBalanceTopUp).
- */
-async function validateTransactionWrite(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  data: TransactionInput,
-  allowSplitShow = false
-): Promise<string | null> {
-  if (data.tags && (data.tags.length > 10 || data.tags.some(t => typeof t !== 'string' || !t.trim() || t.length > 40))) {
-    return 'Use up to 10 tags, each under 40 characters.'
-  }
-
-  if (data.account_id) {
-    if (!(await getCachedFinanceSettings()).features.accounts) return 'Band accounts are switched off for this workspace.'
-    if (data.category === 'reimbursement') return 'Money paid from someone’s pocket is paid back to a person, not an account.'
-    const { data: account } = await supabase.from('finance_accounts').select('archived_at').eq('id', data.account_id).maybeSingle()
-    if (!account) return 'That account is no longer there.'
-    if (account.archived_at) return 'That account is archived. Pick another, or bring it back first.'
-  }
-
-  // A budget only ever tracks Misc spending: a debit with no show attached.
-  if (data.budget_id && (data.amount >= 0 || data.show_id || data.category === 'reimbursement')) {
-    return 'Only Misc expenses (not show-related, not a credit) can be tagged to a budget.'
-  }
-
-  // A show that's already been split is locked — redirect this to a Misc
-  // expense instead of reopening the split (per the decided policy).
-  if (data.show_id && !allowSplitShow) {
-    const { data: show } = await supabase.from('shows').select('split_at').eq('id', data.show_id).maybeSingle()
-    if (show?.split_at) {
-      return 'This show has already been split. Log this as a Misc expense instead.'
-    }
-  }
-
   return null
 }
 
@@ -161,7 +97,7 @@ export async function restoreTransaction(data: TransactionInput): Promise<{ erro
   if (data.account_id && !(await isApprover())) return { error: ACCOUNT_ONLY }
 
   data = { ...data, account_id: data.account_id ?? null, member_id: data.account_id ? null : data.member_id ?? user.id }
-  const validationError = await validateTransactionWrite(supabase, data)
+  const validationError = await validateTransactionWrite(supabase, data, 'counted')
   if (validationError) return { error: validationError }
 
   const { account_id: restoreAccountId, ...restoreRow } = data
@@ -189,22 +125,25 @@ export async function updateTransaction(id: string, data: TransactionInput): Pro
 
   data = { ...data, account_id: data.account_id ?? null, member_id: data.account_id ? null : data.member_id ?? user.id }
 
-  const { data: existing } = await supabase.from('finance_transactions').select('transfer_id, account_id, member_id, amount, show_id').eq('id', id).maybeSingle()
-  // An entry on a show that's already been split keeps its amount, show and whose money (the split used them);
-  // the name, category and date can still change.
+  const { data: existing } = await supabase.from('finance_transactions').select('transfer_id, account_id, member_id, amount, show_id, category, created_at, pending_since').eq('id', id).maybeSingle()
+  // An entry the split used keeps its amount, show and whose money; the name, category and date can still change.
+  // One added after the split wasn't part of it, so all of it can change.
   let lockedToSplit = false
   if (existing?.show_id) {
     const { data: show } = await supabase.from('shows').select('split_at').eq('id', existing.show_id).maybeSingle()
-    if (show?.split_at) {
+    if (countedInSplit(existing, show?.split_at)) {
       lockedToSplit = true
       if (Number(existing.amount) !== Number(data.amount) || existing.show_id !== (data.show_id ?? null)
         || (existing.member_id ?? null) !== (data.member_id ?? null) || (existing.account_id ?? null) !== (data.account_id ?? null)) {
         return { error: 'This show has already been split, so the amount, show and whose money can’t change. You can still change the name, category and date.' }
       }
+      if (changesHowItCounts(existing.category, data.category)) {
+        return { error: 'This show has already been split, so this entry can’t change to or from that kind.' }
+      }
     }
   }
 
-  const validationError = await validateTransactionWrite(supabase, data, lockedToSplit)
+  const validationError = await validateTransactionWrite(supabase, data, lockedToSplit ? 'counted' : existing ? { created_at: existing.pending_since ?? existing.created_at } : undefined)
   if (validationError) return { error: validationError }
 
   if (existing?.transfer_id) return { error: 'A move can’t be edited. Undo it and move the money again.' }
@@ -565,8 +504,8 @@ export async function withdrawFinanceRequest(id: string): Promise<{ error?: stri
 
 /**
  * Marks a show as split without running a split, for when its money was already shared out some other way (or it
- * shows as unsplit by mistake). No payments are created. Like a real split, it stops new entries going onto the
- * show. `split: false` is the Undo right after marking it. Owners, admins and treasurers only.
+ * shows as unsplit by mistake). No payments are created. As after a real split, later entries go to the Band
+ * Fund. `split: false` is the Undo right after marking it. Owners, admins and treasurers only.
  */
 export async function setShowSplit(showId: string, split: boolean): Promise<{ error?: string }> {
   const supabase = await createClient()

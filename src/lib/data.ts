@@ -499,6 +499,11 @@ export const getCachedProfileAvatars = cache(async (): Promise<Record<string, st
   return Object.fromEntries(data.filter(p => p.avatar_url).map(p => [p.id, p.avatar_url as string]))
 })
 
+/** Payments still to be made or received, soonest due first. */
+export const getCachedPendingEntries = cache(() =>
+  inWorkspace((supabase, ws) => supabase.from('pending_entries').select('*').eq('workspace_id', ws).order('date').order('created_at'))
+)
+
 export const getCachedFinanceRequests = cache(() =>
   inWorkspace((supabase, ws) => supabase.from('finance_requests').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }))
 )

@@ -1,5 +1,6 @@
 'use client'
 
+import { isGuest } from '@/lib/guest'
 import Link from 'next/link'
 import { clearOfflineData } from '@/lib/offline'
 import { BrandMark } from '@/components/ui/BrandMark'
@@ -175,7 +176,7 @@ export function Sidebar({ user, pendingPaymentCount = 0, notifications = [], wor
           <NotificationBell notifications={notifications} />
         </div>
         {switcher}
-        {inDemo && <div className="px-3 pt-2"><DemoPill align="left" tone="sidebar" /></div>}
+        {inDemo && <div className="px-3 pt-2"><DemoPill align="left" tone="sidebar" guest={isGuest(user)} /></div>}
         <div className="no-scrollbar flex flex-1 flex-col overflow-y-auto px-3">
           {nav}
         </div>
@@ -183,7 +184,7 @@ export function Sidebar({ user, pendingPaymentCount = 0, notifications = [], wor
       </aside>
 
       {/* Phone: workspace + notifications on top, tabs at the bottom (everything else lives under "More") */}
-      <MobileTopBar workspaces={workspaces} currentId={currentWorkspaceId} notifications={notifications} inDemo={inDemo} />
+      <MobileTopBar workspaces={workspaces} currentId={currentWorkspaceId} notifications={notifications} inDemo={inDemo} guest={isGuest(user)} />
       <MobileTabBar pendingPaymentCount={pendingPaymentCount} hiddenSections={hiddenSections} />
     </>
   )

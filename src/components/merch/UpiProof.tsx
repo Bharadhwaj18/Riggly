@@ -1,5 +1,6 @@
 'use client'
 
+import { guestUploadProblem } from '@/lib/guest'
 import { useState } from 'react'
 import { Camera, ImageIcon, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -58,7 +59,10 @@ export function UpiProofPicker({ proofs, onChange, multiple = false }: { proofs:
 
 /** Uploads the payment photos into the person's own folder. Returns their storage paths. */
 export async function uploadProofs(workspaceId: string, userId: string, proofs: PickedProof[]): Promise<{ paths?: string[]; error?: string }> {
-  const storage = createClient().storage.from(PROOF_BUCKET)
+  const supabase = createClient()
+  const guest = proofs.length ? await guestUploadProblem(supabase) : null
+  if (guest) return { error: guest }
+  const storage = supabase.storage.from(PROOF_BUCKET)
   const paths: string[] = []
   for (const p of proofs) {
     const out = await shrink(p.file, PROOF_SIDE).catch(() => null)

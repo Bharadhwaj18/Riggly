@@ -39,7 +39,7 @@ export async function loadQuickAddData(): Promise<QuickAddData | { error: string
     canMoney ? getCachedFinanceSettings() : null,
     canMoney ? getCachedFinanceProjects() : [],
     canMoney ? getCachedFinanceAccounts() : [],
-    canMoney ? supabase.from('shows').select('*').eq('workspace_id', ws).is('split_at', null).order('show_date', { ascending: false }) : null,
+    canMoney ? supabase.from('shows').select('*').eq('workspace_id', ws).order('show_date', { ascending: false }) : null,
     canMoney ? supabase.from('budgets').select('*').eq('workspace_id', ws).eq('status', 'active').order('created_at', { ascending: true }) : null,
     canMoney ? supabase.from('finance_transactions').select('tags').eq('workspace_id', ws).not('tags', 'eq', '{}').order('created_at', { ascending: false }).limit(300) : null,
     canTasks ? supabase.from('task_boards').select('id, name').eq('workspace_id', ws).is('archived_at', null).order('created_at') : null,

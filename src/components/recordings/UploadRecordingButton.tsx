@@ -1,5 +1,6 @@
 'use client'
 
+import { guestUploadProblem } from '@/lib/guest'
 import { useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -45,6 +46,8 @@ export function UploadRecordingButton({ userId, songId }: { userId: string; song
 
   const upload = async (files: File[]) => {
     const supabase = createClient()
+    const guest = await guestUploadProblem(supabase)
+    if (guest) { toast(guest, 'info'); return }
     let saved = 0
     for (const [i, file] of files.entries()) {
       const type = audioType(file)

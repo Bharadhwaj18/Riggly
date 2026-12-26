@@ -5,6 +5,7 @@
 import { type ReactNode } from 'react'
 import Link from 'next/link'
 import { Bell, Check, ChevronDown, GripVertical, LayoutGrid, Mic, MonitorSmartphone, Shirt, Users } from 'lucide-react'
+import { TryDemoButton } from '@/components/demo/TryDemoButton'
 import { Wordmark } from '@/components/ui/Wordmark'
 import { APP_NAME, APP_TAGLINE, CONTACT_EMAIL } from '@/lib/brand'
 import { cn } from '@/lib/utils'
@@ -50,13 +51,17 @@ function Split({ title, lead, points, green, flip, children }: { title: string; 
   )
 }
 
-function Cta({ children, look = 'accent' }: { children: ReactNode; look?: 'accent' | 'quiet' | 'ink' | 'outline' }) {
-  return (
-    <Link href={SIGN_UP} className={cn('lp-press inline-flex w-full items-center justify-center rounded-full px-[26px] py-4 text-[17px] font-bold sm:w-auto', {
-      accent: 'lp-cta bg-[var(--accent)] text-[#0b0b0b]', quiet: 'bg-[#1f1f1f] text-[#f2f2f2]', ink: 'bg-[#0b0b0b] text-[#f2f2f2]', outline: 'text-[#0b0b0b] shadow-[inset_0_0_0_1.5px_#0b0b0b]',
-    }[look])}>{children}</Link>
-  )
+type Look = 'accent' | 'quiet' | 'ink' | 'outline'
+const ctaClass = (look: Look) => cn('lp-press inline-flex w-full items-center justify-center rounded-full px-[26px] py-4 text-[17px] font-bold sm:w-auto', {
+  accent: 'lp-cta bg-[var(--accent)] text-[#0b0b0b]', quiet: 'bg-[#1f1f1f] text-[#f2f2f2]', ink: 'bg-[#0b0b0b] text-[#f2f2f2]', outline: 'text-[#0b0b0b] shadow-[inset_0_0_0_1.5px_#0b0b0b]',
+}[look])
+
+function Cta({ children, look = 'accent' }: { children: ReactNode; look?: Look }) {
+  return <Link href={SIGN_UP} className={ctaClass(look)}>{children}</Link>
 }
+
+/** Straight into a demo band, no account needed. */
+const DemoCta = ({ look }: { look: Look }) => <TryDemoButton className={ctaClass(look)} wrapClassName="block w-full sm:w-auto">Try the demo band</TryDemoButton>
 
 const Dot = ({ done }: { done?: boolean }) => <span aria-hidden className={cn('h-5 w-5 shrink-0 rounded-full', done ? 'bg-[var(--accent)]' : 'border-2 border-[#8a8a8a]')} />
 
@@ -151,8 +156,8 @@ export function Front() {
             <div className="min-w-0 space-y-[22px]">
               <h1 className="font-display text-[58px] font-bold leading-[0.96] tracking-[-0.035em] lg:text-[96px]">Plug in<br /><span className="text-[var(--accent)]">your band.</span></h1>
               <p className="max-w-[36ch] text-lg leading-normal text-[#c4c4c4] lg:text-[21px]">Setlists, gig money, shows, notes and tasks in one place, so everyone in the band is looking at the same thing.</p>
-              <div className="flex flex-wrap gap-3"><Cta>Get {APP_NAME} free</Cta><Cta look="quiet">Try the demo band</Cta></div>
-              <p className="text-[15px] leading-normal text-[#a3a3a3]">Free while it’s in early access. Runs in the browser on any phone, tablet or laptop.</p>
+              <div className="flex flex-wrap gap-3"><Cta>Get {APP_NAME} free</Cta><DemoCta look="quiet" /></div>
+              <p className="text-[15px] leading-normal text-[#a3a3a3]">Free while it’s in early access. The demo needs no account. Runs in the browser on any phone, tablet or laptop.</p>
             </div>
 
             <div className={cn(card, 'mx-auto w-full max-w-[440px] space-y-3 rounded-[28px] p-5')} role="img" aria-label="A sample show: The Blue Room on Saturday, 14 songs, 4,200 rupees owed to you, one task to do.">
@@ -322,7 +327,7 @@ export function Front() {
           <div className="mx-auto max-w-[1180px] space-y-6">
             <h2 className="font-display text-5xl font-bold leading-[0.98] tracking-[-0.03em] lg:text-[92px]">{APP_TAGLINE}.</h2>
             <p className="max-w-[40ch] text-lg leading-normal text-[#12301f] lg:text-[21px]">Make a space for your band, send the invite link, and add your next show.</p>
-            <div className="flex flex-wrap gap-3"><Cta look="ink">Get {APP_NAME} free</Cta><Cta look="outline">Try the demo band</Cta></div>
+            <div className="flex flex-wrap gap-3"><Cta look="ink">Get {APP_NAME} free</Cta><DemoCta look="outline" /></div>
           </div>
         </section>
       </main>

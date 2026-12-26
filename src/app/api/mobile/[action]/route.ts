@@ -11,6 +11,7 @@ import * as tasks from '@/actions/tasks'
 import * as notes from '@/actions/notes'
 import * as finance from '@/actions/finance'
 import * as pendingPayments from '@/actions/pending-payments'
+import * as pendingEntries from '@/actions/pending-entries'
 import * as eventManagement from '@/actions/event-management'
 import * as financeSettings from '@/actions/finance-settings'
 import * as financeAccounts from '@/actions/finance-accounts'
@@ -30,7 +31,7 @@ import * as account from '@/actions/account'
 
 // The phone app runs the same server actions as the website, so validation, notifications, push and approval
 // rules stay in one place. Only these modules are reachable, and only with a signed-in user's token.
-const MODULES: Record<string, Record<string, unknown>> = { shows, setlists, songs, songReferences, showDocuments, calendarEvents, unavailability, tasks, notes, finance, pendingPayments, eventManagement, financeSettings, financeAccounts, financeTransfers, financeChecks, budgets, groups, recordings, workspace, profile, merch, merchKits, merchOnline, merchOrders, devicePush, account }
+const MODULES: Record<string, Record<string, unknown>> = { shows, setlists, songs, songReferences, showDocuments, calendarEvents, unavailability, tasks, notes, finance, pendingPayments, pendingEntries, eventManagement, financeSettings, financeAccounts, financeTransfers, financeChecks, budgets, groups, recordings, workspace, profile, merch, merchKits, merchOnline, merchOrders, devicePush, account }
 
 export const dynamic = 'force-dynamic'
 

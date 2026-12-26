@@ -25,7 +25,7 @@ export const day = (offset = 0) =>
 const SUPABASE = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role supabase_auth_admin nologin;
 create schema auth;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now(), last_sign_in_at timestamptz);
+create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now(), last_sign_in_at timestamptz, email_confirmed_at timestamptz, is_anonymous boolean not null default false);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
 create function auth.role() returns text language sql stable as $$ select current_user::text $$;
 create publication supabase_realtime;
@@ -71,6 +71,13 @@ export async function openTestDb() {
     return id
   }
 
+  /** Someone trying the demo without an account. The profile comes from the same trigger as live. */
+  const guest = async () => {
+    const [{ id }] = await admin<{ id: string }>('insert into auth.users (is_anonymous) values (true) returning id')
+    await admin(`insert into public.profiles (id, display_name) values ($1, 'Guest') on conflict (id) do nothing`, [id])
+    return id
+  }
+
   /** A new made-up band with an owner. Each test makes its own, so tests never see each other's rows. */
   const band = async () => {
     const owner = await person('Owner')
@@ -87,7 +94,7 @@ export async function openTestDb() {
     return { id, owner, add }
   }
 
-  return { admin, as: (uid: string) => actor('authenticated', uid), signedOut: () => actor('anon', ''), person, band, close: () => pg.close() }
+  return { admin, as: (uid: string) => actor('authenticated', uid), signedOut: () => actor('anon', ''), person, guest, band, close: () => pg.close() }
 }
 
 export type TestDb = Awaited<ReturnType<typeof openTestDb>>

@@ -14,7 +14,8 @@ import { useToast } from '@/components/ui/Toaster'
 import { cn } from '@/lib/utils'
 import { buildSplitReportPdf, type SplitReportLine, type SplitReportRow, type SplitReportShow } from '@/lib/pdf/financeReports'
 import { AddTransactionModal } from '@/components/finance/AddTransactionModal'
-import type { FinanceTransaction } from '@/types/finance'
+import { netToSplit, pendingTotal, toComeIn, toPay } from '@/lib/finance/pending-entries'
+import type { FinanceTransaction, PendingEntry } from '@/types/finance'
 import type { Show } from '@/types/shows'
 import type { SplitRunReport } from '@/types/split-run'
 import { Select } from '@/components/ui/Select'
@@ -27,6 +28,8 @@ interface Props {
   /** Same members, but with the current user's own display name instead of "You" — used for anything that becomes a permanent record other people read later (a saved transaction description, the downloadable report), never for on-screen labels. */
   realNames: Member[]
   txnsByShow: Record<string, FinanceTransaction[]>
+  /** Payments still pending per show. What's still to be paid is set aside before sharing; whoever holds the cash keeps holding it. */
+  pendingByShow: Record<string, PendingEntry[]>
   memberBalances: Record<string, number>
   /** Each member's current tagged Band Fund balance (category 'fund' only) — used to decide who can safely absorb another payer's share without a real payment existing for it. */
   memberFundBalances: Record<string, number>
@@ -60,12 +63,11 @@ function descriptionFor(payment: Payment, nameOf: (id: string) => string, showTi
     : `Paid ${nameOf(payment.to)}'s share — ${showTitles}`
 }
 
-export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalances, memberFundBalances, accounts }: Props) {
+export function SplitWizard({ shows, members, realNames, txnsByShow, pendingByShow, memberBalances, memberFundBalances, accounts }: Props) {
   const { money: fmt, settings: moneySettings } = useMoney()
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => {
     if (shows.length !== 1) return new Set()
-    const txns = txnsByShow[shows[0].id] ?? []
-    const net = txns.reduce((s, t) => s + t.amount, 0)
+    const net = netToSplit(txnsByShow[shows[0].id] ?? [], pendingByShow[shows[0].id] ?? [])
     return net > 0 ? new Set([shows[0].id]) : new Set()
   })
   const [bandPct, setBandPct] = useState(moneySettings.fundPercent)
@@ -87,8 +89,7 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
   // it is only that the fronter's guaranteed the full amount back on top
   // of their base cut, never subject to the absorption floor.
   const netForShow = (showId: string) => {
-    const txns = txnsByShow[showId] ?? []
-    return round2(txns.reduce((s, t) => s + t.amount, 0))
+    return netToSplit(txnsByShow[showId] ?? [], pendingByShow[showId] ?? [])
   }
 
   // Per-show computation: ideal equal split, cash positions, guaranteed
@@ -144,11 +145,11 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
 
       return { show, net, involved, settlementIds, memberShares, bandFundAmount, bandFundHolderId, cashPositions, guaranteedReimbursements, settlement }
     })
-    // netForShow derives purely from txnsByShow, already listed below, and
+    // netForShow derives purely from txnsByShow and pendingByShow, already listed below, and
     // `members` only supplies a fallback id — listing the function itself
     // would just churn on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedShows, involvedByShow, bandPct, txnsByShow, moneySettings])
+  }, [selectedShows, involvedByShow, bandPct, txnsByShow, pendingByShow, moneySettings])
 
   // Anyone who fronted general (non-guaranteed) money somewhere in this
   // batch gets made whole once, using their real current Band Fund balance
@@ -383,11 +384,10 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
       const showDetails: SplitReportShow[] = perShow.map(p => ({
         showTitle: p.show.title,
         net: p.net,
-        transactions: (txnsByShow[p.show.id] ?? []).map(t => ({
-          description: t.description,
-          memberName: t.member_id ? realNameOf(t.member_id) : null,
-          amount: t.amount,
-        })),
+        transactions: [
+          ...(txnsByShow[p.show.id] ?? []).map(t => ({ description: t.description, memberName: t.member_id ? realNameOf(t.member_id) : null, amount: t.amount })),
+          ...toPay(pendingByShow[p.show.id] ?? []).map(t => ({ description: `${t.description} (set aside, not paid yet)`, memberName: null, amount: t.amount })),
+        ],
         cuts: p.settlementIds.map(id => ({ name: realNameOf(id), cut: p.memberShares[id] ?? 0, reimbursement: p.guaranteedReimbursements[id] ?? 0 })),
         bandFundHolderName: realNameOf(p.bandFundHolderId),
         bandFundAmount: p.bandFundAmount,
@@ -501,6 +501,8 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
                 const selected = selectedIds.has(s.id)
                 const net = netForShow(s.id)
                 const txns = txnsByShow[s.id] ?? []
+                const aside = toPay(pendingByShow[s.id] ?? [])
+                const coming = toComeIn(pendingByShow[s.id] ?? [])
                 const involved = involvedByShow[s.id] ?? new Set()
                 const showData = perShow.find(p => p.show.id === s.id)
 
@@ -531,7 +533,7 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
                     {selected && (
                       <div className="space-y-3 border-t border-brand-100 px-4 py-3">
                         {/* Transactions breakdown */}
-                        {txns.length > 0 && (
+                        {txns.length + aside.length > 0 && (
                           <div className="space-y-1 text-xs text-gray-500">
                             {txns.map(t => (
                               <div key={t.id} className="flex items-center justify-between gap-3">
@@ -541,7 +543,18 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, memberBalan
                                 </span>
                               </div>
                             ))}
+                            {aside.map(p => (
+                              <div key={p.id} className="flex items-center justify-between gap-3">
+                                <span className="min-w-0">{p.description} <span className="font-semibold text-amber-700">(set aside, not paid yet)</span></span>
+                                <span className="shrink-0 tabular-nums text-red-500">−{fmt(p.amount)}</span>
+                              </div>
+                            ))}
                           </div>
+                        )}
+                        {coming.length > 0 && (
+                          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                            {fmt(pendingTotal(coming))} hasn’t come in yet, so it isn’t shared here. If you split now, it goes to the {moneySettings.fundName} when it arrives.
+                          </p>
                         )}
 
                         {/* Missed something? Add it straight to this show, right here. */}

@@ -1,3 +1,6 @@
+import { redirect } from 'next/navigation'
+import { getCachedUser } from '@/lib/auth-cache'
+import { isGuest, SIGN_UP_PATH } from '@/lib/guest'
 import { CalendarDays, ListMusic, Users, Wallet } from 'lucide-react'
 import { CreateWorkspaceForm } from '@/components/workspace/CreateWorkspaceForm'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -10,7 +13,9 @@ const GETS = [
   { icon: Users, text: 'Roles for everyone, with a treasurer if you want one' },
 ]
 
-export default function NewWorkspacePage() {
+export default async function NewWorkspacePage() {
+  // A band of your own needs an account.
+  if (isGuest((await getCachedUser()).data.user)) redirect(SIGN_UP_PATH)
   return (
     <div className="max-w-4xl">
       <PageHeader

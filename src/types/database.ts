@@ -1080,6 +1080,7 @@ export type Database = {
           tags: string[]
           project_id: string | null
           recurring_id: string | null
+          pending_since: string | null
         }
         Insert: {
           workspace_id?: string | null
@@ -1099,6 +1100,7 @@ export type Database = {
           tags?: string[]
           project_id?: string | null
           recurring_id?: string | null
+          pending_since?: string | null
         }
         Update: {
           workspace_id?: string | null
@@ -1118,6 +1120,58 @@ export type Database = {
           tags?: string[]
           project_id?: string | null
           recurring_id?: string | null
+          pending_since?: string | null
+        }
+        Relationships: []
+      }
+      pending_entries: {
+        Row: {
+          id: string
+          workspace_id: string
+          created_by: string | null
+          member_id: string | null
+          account_id: string | null
+          amount: number
+          description: string
+          category: string | null
+          show_id: string | null
+          budget_id: string | null
+          project_id: string | null
+          tags: string[]
+          date: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          created_by?: string | null
+          member_id?: string | null
+          account_id?: string | null
+          amount: number
+          description: string
+          category?: string | null
+          show_id?: string | null
+          budget_id?: string | null
+          project_id?: string | null
+          tags?: string[]
+          date?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          created_by?: string | null
+          member_id?: string | null
+          account_id?: string | null
+          amount?: number
+          description?: string
+          category?: string | null
+          show_id?: string | null
+          budget_id?: string | null
+          project_id?: string | null
+          tags?: string[]
+          date?: string
+          created_at?: string
         }
         Relationships: []
       }
@@ -2387,6 +2441,9 @@ export type Database = {
       approve_finance_request: { Args: { p_id: string }; Returns: string }
       approve_all_finance_requests: { Args: { p_ws: string }; Returns: number }
       mark_pending_payment_paid: { Args: { p_id: string; p_date?: string; p_ref?: string }; Returns: string }
+      delete_old_guests: { Args: { p_days?: number }; Returns: number }
+      settle_pending_entry: { Args: { p_id: string; p_date?: string }; Returns: string }
+      make_entry_pending: { Args: { p_id: string }; Returns: string }
       save_device_push_token: { Args: { p_token: string; p_platform: string }; Returns: undefined }
       save_push_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string }; Returns: undefined }
       transfer_workspace_ownership: { Args: { p_ws: string; p_new_owner: string }; Returns: undefined }

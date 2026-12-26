@@ -1,5 +1,6 @@
 'use client'
 
+import { guestUploadProblem } from '@/lib/guest'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Camera, ImagePlus, Trash2 } from 'lucide-react'
@@ -106,6 +107,8 @@ export function ProfilePhotoEditor({ userId, name, avatarUrl, open, onOpenChange
         if (!out) { setError('Couldn’t prepare that photo. Try another one.'); return }
         const path = `${userId}/${crypto.randomUUID()}.${out.type === 'image/webp' ? 'webp' : 'jpg'}`
         const supabase = createClient()
+        const guest = await guestUploadProblem(supabase)
+        if (guest) { setError(guest); return }
         const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, out.blob, { contentType: out.type, upsert: false })
         if (uploadError) {
           setError(/bucket not found|not found/i.test(uploadError.message) ? 'Profile photos aren’t switched on yet. Run the profile photos SQL first.' : uploadError.message)

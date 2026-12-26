@@ -165,4 +165,132 @@ describe('splitting a show', () => {
     await expect(db.as(await band.add('member')).rpc('mark_pending_payment_paid', { p_id: payment })).rejects.toThrow(/Only the payer/)
     await expect(db.as((await db.band()).owner).rpc('mark_pending_payment_paid', { p_id: payment })).rejects.toThrow(/no longer exists/)
   })
+
+  it('takes late entries without touching anyone’s share, and counts them if it’s undone and split again', async () => {
+    const id = await show()
+    await entry(1000, { show: id })
+    const run = await split([{ id, net: 1000 }], [pay({ to_member: band.owner })])
+    await entry(-150, { show: id })
+    expect(await balance(band.owner)).toBe(550)
+    await owner().rpc('undo_split', { p_run: run })
+    expect(await balance(band.owner)).toBe(850)
+    await expect(split([{ id, net: 1000 }])).rejects.toThrow(/added or changed/)
+    await split([{ id, net: 850 }])
+  })
+
+  const request = async (id: string, category: string | null) =>
+    (await db.admin<{ id: string }>('insert into public.finance_requests (workspace_id, submitted_by, member_id, amount, description, category, show_id) values ($1, $2, $2, -80, $3, $4, $5) returning id', [band.id, member, 'Late cab', category, id]))[0].id
+
+  it('lets a waiting entry be approved onto a split show, but not one that needs paying back', async () => {
+    const id = await show()
+    await entry(1000, { show: id })
+    const cab = await request(id, 'travel')
+    const pocket = await request(id, 'reimbursement')
+    await split([{ id, net: 1000 }])
+    await expect(db.as(member).rpc('approve_finance_request', { p_id: cab })).rejects.toThrow(/admin or treasurer/)
+    await owner().rpc('approve_finance_request', { p_id: cab })
+    expect(await balance(member)).toBe(-80)
+    await expect(owner().rpc('approve_finance_request', { p_id: pocket })).rejects.toThrow(/nobody would be paid back/)
+  })
+
+  it('approves everything waiting except what a split show can’t pay back', async () => {
+    const id = await show()
+    await entry(1000, { show: id })
+    await split([{ id, net: 1000 }])
+    await request(id, null)
+    await request(id, 'reimbursement')
+    expect(await owner().rpc('approve_all_finance_requests', { p_ws: band.id })).toBe(1)
+    expect(await db.admin('select category from public.finance_requests where workspace_id = $1', [band.id])).toEqual([{ category: 'reimbursement' }])
+  })
+
+  const pending = async (amount: number, x: { show?: string; as?: string; member?: string; account?: string; category?: string } = {}) =>
+    (await db.as(x.as ?? band.owner).sql<{ id: string }>(
+      'insert into public.pending_entries (workspace_id, member_id, account_id, amount, description, category, show_id) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+      [band.id, x.account ? null : x.member ?? band.owner, x.account ?? null, amount, 'Media', x.category ?? null, x.show ?? null]))[0].id
+  const approvalsOn = () => db.admin(`update public.workspaces set settings = jsonb_set(coalesce(settings, '{}'), '{finance}', '{"features":{"approvals":true}}') where id = $1`, [band.id])
+
+  describe('payments still pending', () => {
+    it('count in nobody’s balance until they’re marked paid, and only once', async () => {
+      await entry(1000)
+      const id = await pending(-140)
+      expect(await balance(band.owner)).toBe(1000)
+      const results = await Promise.allSettled([owner().rpc('settle_pending_entry', { p_id: id }), owner().rpc('settle_pending_entry', { p_id: id })])
+      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+      expect(await balance(band.owner)).toBe(860)
+    })
+
+    it('are set aside by a split when the band has to pay them, but not when the band is owed them', async () => {
+      const id = await show()
+      await entry(1000, { show: id })
+      const media = await pending(-140, { show: id })
+      await pending(500, { show: id })
+      await expect(split([{ id, net: 1000 }])).rejects.toThrow(/added or changed/)
+      const run = await split([{ id, net: 860 }], [pay({ to_member: band.owner })])
+      expect(await balance(band.owner)).toBe(700)
+      await owner().rpc('settle_pending_entry', { p_id: media })
+      expect(await balance(band.owner)).toBe(560)
+      // Undone and split again, the show comes to the same amount.
+      await owner().rpc('undo_split', { p_run: run })
+      expect(await balance(band.owner)).toBe(860)
+      await split([{ id, net: 860 }])
+    })
+
+    it('can be made from an entry logged too early, and back, without losing when it counted', async () => {
+      const id = await show()
+      await entry(1000, { show: id })
+      const tx = await entry(-140, { show: id })
+      await split([{ id, net: 860 }])
+      const p = await owner().rpc<string>('make_entry_pending', { p_id: tx })
+      expect(await balance(band.owner)).toBe(1000)
+      const back = await owner().rpc<string>('settle_pending_entry', { p_id: p })
+      const [row] = await db.admin<{ ok: boolean }>('select t.pending_since <= s.split_at as ok from public.finance_transactions t join public.shows s on s.id = t.show_id where t.id = $1', [back])
+      expect(row.ok).toBe(true)
+      expect(await balance(band.owner)).toBe(860)
+    })
+
+    it('can’t be made from payouts, paid-from-pocket entries or money that was already shared out', async () => {
+      const id = await show()
+      const fee = await entry(1000, { show: id })
+      await split([{ id, net: 1000 }], [pay({ to_member: band.owner })])
+      const [payout] = await db.admin<{ id: string }>(`select id from public.finance_transactions where workspace_id = $1 and category = 'split'`, [band.id])
+      await expect(owner().rpc('make_entry_pending', { p_id: payout.id })).rejects.toThrow(/can’t be pending/)
+      await expect(owner().rpc('make_entry_pending', { p_id: await entry(-5, { category: 'reimbursement' }) })).rejects.toThrow(/can’t be pending/)
+      await expect(owner().rpc('make_entry_pending', { p_id: fee })).rejects.toThrow(/already been shared out/)
+      await expect(pending(-5, { category: 'reimbursement' })).rejects.toThrow(/category/)
+    })
+
+    it('start counting for a new show from when they’re moved to it', async () => {
+      const a = await show(), b = await show()
+      const id = await pending(-50, { show: a })
+      await db.admin(`update public.pending_entries set created_at = now() - interval '1 day' where id = $1`, [id])
+      const age = async () => (await db.admin<{ old: boolean }>(`select created_at < now() - interval '1 hour' as old from public.pending_entries where id = $1`, [id]))[0].old
+      await owner().sql('update public.pending_entries set amount = -60 where id = $1', [id])
+      expect(await age()).toBe(true)
+      await owner().sql('update public.pending_entries set show_id = $2 where id = $1', [id, b])
+      expect(await age()).toBe(false)
+    })
+
+    it('follow the same access as the rest of Finance', async () => {
+      const id = await pending(-50)
+      const viewer = await band.add('member', { sections: sections('view') })
+      const hidden = await band.add('member', { sections: sections('edit', { finance: 'none' }) })
+      const stranger = (await db.band()).owner
+      const seen = async (u: string) => (await db.as(u).sql('select id from public.pending_entries')).length
+      expect([await seen(member), await seen(viewer), await seen(hidden), await seen(stranger)]).toEqual([1, 1, 0, 0])
+      await expect(pending(-5, { as: viewer })).rejects.toThrow(/row-level security/)
+      await expect(pending(-5, { as: stranger })).rejects.toThrow(/row-level security/)
+      await expect(db.as(viewer).rpc('settle_pending_entry', { p_id: id })).rejects.toThrow(/can’t change this payment/)
+      await expect(db.as(stranger).rpc('settle_pending_entry', { p_id: id })).rejects.toThrow(/isn’t pending/)
+      await expect(db.signedOut().sql('select id from public.pending_entries')).rejects.toThrow(/permission denied/)
+      expect(await seen(band.owner)).toBe(1)
+    })
+
+    it('need an admin or treasurer to be marked paid when approval is on', async () => {
+      await approvalsOn()
+      const id = await pending(-50, { as: member, member })
+      await expect(db.as(member).rpc('settle_pending_entry', { p_id: id })).rejects.toThrow(/admin or treasurer/)
+      await owner().rpc('settle_pending_entry', { p_id: id })
+      expect(await balance(member)).toBe(-50)
+    })
+  })
 })

@@ -89,7 +89,7 @@ export function ShowPicker({ id, shows, value, noShow, newShow, onChange, onCrea
                 <button type="button" onClick={() => pick(s.id)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-brand-50">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-gray-900">{s.title}</span>
-                    <span className="block truncate text-xs text-gray-500">{[shortDate(s.show_date), s.venue].filter(Boolean).join(' · ')}</span>
+                    <span className="block truncate text-xs text-gray-500">{[shortDate(s.show_date), s.venue, s.split_at && 'Already split'].filter(Boolean).join(' · ')}</span>
                   </span>
                   {value === s.id && <Check className="h-4 w-4 shrink-0 text-brand-600" />}
                 </button>

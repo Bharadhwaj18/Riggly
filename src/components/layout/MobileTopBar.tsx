@@ -19,6 +19,8 @@ interface Props {
   currentId: string
   notifications: NotificationItem[]
   inDemo?: boolean
+  /** Trying the demo without an account. */
+  guest?: boolean
 }
 
 function Tile({ w, size }: { w: WorkspaceOption; size: number }) {
@@ -33,7 +35,7 @@ function Tile({ w, size }: { w: WorkspaceOption; size: number }) {
 }
 
 /** Phone-only header: the current workspace (tap for a bottom sheet to switch) on the left; its settings and notifications on the right. */
-export function MobileTopBar({ workspaces, currentId, notifications, inDemo = false }: Props) {
+export function MobileTopBar({ workspaces, currentId, notifications, inDemo = false, guest = false }: Props) {
   const [open, setOpen] = useState(false)
   const { pending, switchTo } = useSwitchWorkspace(() => setOpen(false))
   const current = workspaces.find(w => w.id === currentId) ?? workspaces[0]
@@ -60,8 +62,8 @@ export function MobileTopBar({ workspaces, currentId, notifications, inDemo = fa
         ) : <span />}
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {inDemo && <DemoPill />}
-          {canInviteTo(current) && (
+          {inDemo && <DemoPill guest={guest} />}
+          {!guest && canInviteTo(current) && (
             <Link href="/settings/invites" aria-label="Invite people" title="Invite people"
               className="flex h-9 items-center gap-1.5 rounded-full bg-brand-400 px-3 text-sm font-bold text-white hover:bg-brand-500">
               <UserPlus className="h-4 w-4" /><span className="hidden sm:inline">Invite</span>

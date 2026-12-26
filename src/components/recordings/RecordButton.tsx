@@ -1,5 +1,6 @@
 'use client'
 
+import { guestUploadProblem } from '@/lib/guest'
 import { useState } from 'react'
 import { Mic, Square } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -33,6 +34,8 @@ export function RecordButton({ userId }: { userId: string }) {
     setSaving(true)
     try {
       const supabase = createClient()
+      const guest = await guestUploadProblem(supabase)
+      if (guest) { toast(guest, 'info'); return }
       const ext = extensionForMimeType(clip.mimeType)
       const filePath = `${userId}/${crypto.randomUUID()}.${ext}`
 

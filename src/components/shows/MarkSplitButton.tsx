@@ -37,7 +37,7 @@ export function MarkSplitButton({ showId }: { showId: string }) {
         Mark as split
       </button>
       <Modal open={open} onOpenChange={setOpen} title="Mark this show as split?"
-        description="Use this when the show’s money was already shared out some other way. No payments are created, and like a normal split, no new entries can go onto this show.">
+        description="Use this when the show’s money was already shared out some other way. No payments are created. Anything you add to the show later goes to the Band Fund.">
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
           <Button onClick={mark} loading={busy}>Mark as split</Button>

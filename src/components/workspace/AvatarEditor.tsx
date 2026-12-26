@@ -1,5 +1,6 @@
 'use client'
 
+import { guestUploadProblem } from '@/lib/guest'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ImagePlus, Trash2 } from 'lucide-react'
@@ -134,6 +135,8 @@ export function AvatarEditor({ workspaceId, name, color, avatarUrl, open, onOpen
         const ext = out.type === 'image/webp' ? 'webp' : 'jpg'
         const path = `${workspaceId}/${crypto.randomUUID()}.${ext}`
         const supabase = createClient()
+        const guest = await guestUploadProblem(supabase)
+        if (guest) { setError(guest); return }
         const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, out.blob, { contentType: out.type, upsert: false })
         if (uploadError) {
           const missing = /bucket not found|not found/i.test(uploadError.message)
