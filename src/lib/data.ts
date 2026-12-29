@@ -526,11 +526,12 @@ export const getCachedMerch = cache(async () => {
     allRows((from, to) => supabase.from('merch_kit_lines').select('*', { count: 'exact' }).eq('workspace_id', ws).order('kit_id').order('variant_id').range(from, to)),
     allRows((from, to) => supabase.from('merch_payment_proofs').select('sale_id, file_path', { count: 'exact' }).eq('workspace_id', ws).order('created_at').order('id').range(from, to)),
     // Website orders: only owners, admins and the Merch role can read them (customer details), so others get none.
-    supabase.from('merch_online_orders').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(500),
+    // Every one of them, since All orders is the band's full record.
+    allRows((from, to) => supabase.from('merch_online_orders').select('*', { count: 'exact' }).eq('workspace_id', ws).order('created_at', { ascending: false }).order('id').range(from, to)),
   ])
   const proofsBySale: Record<string, string[]> = {}
   for (const p of proofs) (proofsBySale[p.sale_id] ??= []).push(p.file_path)
-  return { items: items.data ?? [], variants: variants.data ?? [], moves, batches: batches.data ?? [], sales, kits: kits.data ?? [], kitLines, onlineOrders: onlineOrders.data ?? [], proofsBySale }
+  return { items: items.data ?? [], variants: variants.data ?? [], moves, batches: batches.data ?? [], sales, kits: kits.data ?? [], kitLines, onlineOrders, proofsBySale }
 })
 
 // The signed-in member's own show kits (what Merch crew see), with the show's name, date and venue.

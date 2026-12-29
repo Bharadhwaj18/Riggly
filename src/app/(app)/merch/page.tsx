@@ -35,6 +35,8 @@ export default async function MerchPage({ searchParams }: { searchParams: Promis
       canApprove={isMerchApprover(ctx.current)}
       userId={user?.id ?? ''}
       workspaceId={ctx.current.workspace.id}
+      bandName={ctx.current.workspace.name}
+      myName={profiles.find(p => p.id === user?.id)?.display_name?.trim() || 'Member'}
       proofsBySale={merch.proofsBySale}
       onlineOrders={merch.onlineOrders}
       startOnOrders={tab === 'orders'}

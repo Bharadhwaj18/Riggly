@@ -141,7 +141,7 @@ export function parseVariantLabels(input: string): string[] {
   return out.length ? out : ['One size']
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
+export const round2 = (n: number) => Math.round(n * 100) / 100
 
 // ---- Sales ---------------------------------------------------------------------------------------------------------
 

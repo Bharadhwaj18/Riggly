@@ -6,6 +6,8 @@ import { getWorkspaceContext, isMerchApprover } from '@/lib/workspace'
 import { callWebsite, storeConfig } from '@/lib/store-api'
 import { notifyLowStock } from '@/lib/merch-alerts'
 import { proofProblem } from '@/lib/merch-proofs'
+import { changesProblem, pickChanges, type OrderChanges } from '@/lib/merch-order-edit'
+import { canMove } from '@/lib/merch-order-stages'
 import { carrierFrom, customerProblem, orderProblem, type EmailOutcome, type OfflineOrderInput, type OrderCustomer, type OrderMethod } from '@/lib/merch-orders'
 
 // Orders taken offline: in person, by message or by phone. The database functions do the work and check who's asking;
@@ -83,6 +85,52 @@ export async function updateOfflineOrder(id: string, customer: OrderCustomer): P
   return {}
 }
 
+const stagesFriendly = (message: string) =>
+  /could not find the function|schema cache|does not exist/i.test(message) ? 'Order stages and editing aren’t switched on yet. Run the order stages SQL first.' : message
+
+/** Moves any order, from the website or not, to another stage. Shipping the first time goes through the courier form instead. */
+export async function moveMerchOrder(id: string, from: string, to: string): Promise<{ error?: string }> {
+  const who = await approver()
+  if ('error' in who) return { error: who.error }
+  if (!canMove(from, to)) return { error: 'That isn’t a stage an order can go to.' }
+  const { error } = await who.supabase.rpc('move_merch_order', { p_order: id, p_from: from, p_to: to })
+  if (error) return { error: stagesFriendly(error.message) }
+  revalidatePath('/merch')
+  return {}
+}
+
+/** Changes the details that are sent, on any order. Never the items or the amount: those set the stock and the money. */
+export async function updateMerchOrder(id: string, changes: OrderChanges): Promise<{ error?: string }> {
+  const who = await approver()
+  if ('error' in who) return { error: who.error }
+  const problem = changesProblem(changes)
+  if (problem) return { error: problem }
+  const { error } = await who.supabase.rpc('update_merch_order', { p_order: id, p_details: pickChanges(changes) })
+  if (error) return { error: stagesFriendly(error.message) }
+  revalidatePath('/merch')
+  return {}
+}
+
+/** Who bought a sale that isn't an order, and its note. */
+export async function updateMerchSaleDetails(id: string, customer: string, notes: string): Promise<{ error?: string }> {
+  const who = await approver()
+  if ('error' in who) return { error: who.error }
+  const { error } = await who.supabase.rpc('update_merch_sale_details', { p_sale: id, p_customer: String(customer ?? ''), p_notes: String(notes ?? '') })
+  if (error) return { error: stagesFriendly(error.message) }
+  revalidatePath('/merch')
+  return {}
+}
+
+/** Who a giveaway was for. It's saved on each thing that was given. */
+export async function updateMerchGiveaway(moveIds: string[], note: string): Promise<{ error?: string }> {
+  const who = await approver()
+  if ('error' in who) return { error: who.error }
+  const { error } = await who.supabase.rpc('set_merch_giveaway_note', { p_moves: moveIds, p_note: String(note ?? '') })
+  if (error) return { error: stagesFriendly(error.message) }
+  revalidatePath('/merch')
+  return {}
+}
+
 /** Marks it shipped, then emails the customer. The tracking number is optional: some are handed over in person. */
 export async function shipOfflineOrder(id: string, tracking: string, carrier?: string): Promise<Result> {
   return setStatus(id, 'shipped', { tracking: (tracking ?? '').trim().slice(0, 200), carrier: carrierFrom(carrier) })
@@ -132,6 +180,8 @@ async function setStatus(id: string, status: 'shipped' | 'cancelled', extra: { t
   // A cancelled order's sale is gone unless its money was approved, so its payment photos go too. Best effort.
   if (status === 'cancelled' && !done.refund_in_finance && proofs?.length) await supabase.storage.from('merch-payment-proofs').remove(proofs.map(p => p.file_path))
   if (done.refund_in_finance) revalidatePath('/finance')
+  // Best effort: it's already shipped, and this only keeps the courier's name.
+  if (status === 'shipped' && extra.carrier && extra.tracking) await supabase.rpc('update_merch_order', { p_order: id, p_details: { carrier: extra.carrier } })
 
   let email: EmailOutcome = 'off'
   if (workspaceId === storeConfig().workspaceId) {

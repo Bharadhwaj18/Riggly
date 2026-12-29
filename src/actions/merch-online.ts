@@ -29,6 +29,11 @@ export async function shipOnlineOrder(id: string, tracking: string, carrier?: st
   const order = await orderFor(id)
   if ('error' in order) return order
   const res = await callWebsite('/api/store/orders/ship', { orderId: order.websiteOrderId, tracking: trackingNumber, carrier: carrierFrom(carrier) })
+  if (res.ok) {
+    // The website keeps the tracking number but not the courier. Best effort: the order is already shipped.
+    const supabase = await createClient()
+    await supabase.rpc('update_merch_order', { p_order: id, p_details: { carrier: carrierFrom(carrier) } })
+  }
   revalidatePath('/merch')
   return res.ok ? {} : { error: res.error }
 }

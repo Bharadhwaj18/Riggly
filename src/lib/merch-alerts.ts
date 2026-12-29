@@ -5,6 +5,35 @@ import { sendPushToProfile } from '@/lib/push'
 import { todayISO } from '@/lib/shows'
 import { crossedLowStock } from '@/lib/merch'
 
+/** Owners, admins and the Merch role: the people who run the merch. */
+async function approverIds(supabase: ReturnType<typeof createServiceClient>, workspaceId: string): Promise<string[]> {
+  const { data } = await supabase.from('workspace_members').select('user_id, role, permissions').eq('workspace_id', workspaceId)
+  return (data ?? [])
+    .filter(m => m.role === 'owner' || m.role === 'admin' || (m.permissions as Record<string, unknown> | null)?.merch_manager === true)
+    .map(m => m.user_id)
+}
+
+/**
+ * Tells everyone who packs orders that one just came in from the website. Once per order, however many times the website
+ * sends it. No address or contact details, since it shows on lock screens. Never throws: the order is already saved.
+ */
+export async function notifyNewOrder(workspaceId: string, order: { id: string; customer: string | null; total: string; items: string }) {
+  try {
+    const supabase = createServiceClient()
+    const rows = (await approverIds(supabase, workspaceId)).map(recipient_id => ({
+      recipient_id, sender_id: null, workspace_id: workspaceId,
+      title: `New website order: ${order.total}`,
+      body: [order.customer, order.items].filter(Boolean).join(' · ').slice(0, 300),
+      link: '/merch?tab=orders', type: 'merch_new_order', dedupe_key: `merch_order:${order.id}:${recipient_id}`,
+    }))
+    if (!rows.length) return
+    const { data: inserted } = await supabase.from('notifications').upsert(rows, { onConflict: 'dedupe_key', ignoreDuplicates: true }).select('recipient_id, title, body, link')
+    await Promise.allSettled((inserted ?? []).map(n => sendPushToProfile(n.recipient_id, { title: n.title, body: n.body, link: n.link })))
+  } catch {
+    // The order is saved and on the board; a missed alert is the lesser problem.
+  }
+}
+
 /**
  * Tells the workspace's merch approvers (owners, admins, Merch role) when sizes run low after stock went out.
  * `changes` is what just happened per variant (negative = stock out).
@@ -28,10 +57,7 @@ export async function notifyLowStock(workspaceId: string, actorId: string, chang
     const low = (variants ?? []).filter(v => !v.archived_at && crossedLowStock(stock.get(v.id) ?? 0, changes.get(v.id) ?? 0, v.low_stock_at))
     if (!low.length) return
 
-    const { data: members } = await supabase.from('workspace_members').select('user_id, role, permissions').eq('workspace_id', workspaceId)
-    const approvers = (members ?? [])
-      .filter(m => m.role === 'owner' || m.role === 'admin' || (m.permissions as Record<string, unknown> | null)?.merch_manager === true)
-      .map(m => m.user_id)
+    const approvers = await approverIds(supabase, workspaceId)
     if (!approvers.length) return
 
     const today = todayISO()

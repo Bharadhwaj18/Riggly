@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 import { formatDateDMY } from '@/lib/dates'
 import { todayISO } from '@/lib/shows'
 import { isLowStock, nextMerchShow, outInKits, statsByVariant, statsFor, sumStats, variantPrice, type MerchBatch, type MerchItem, type MerchKitLine, type MerchMove, type MerchVariant } from '@/lib/merch'
+import { buildAllOrders } from '@/lib/merch-all-orders'
+import { needsSending } from '@/lib/merch-order-stages'
 import { sellItems } from '@/lib/merch-sell'
 import { buildMerchReport } from '@/lib/merch-report'
 import { buildMerchTimeline, type TimelineStatus } from '@/lib/merch-timeline'
@@ -46,6 +48,9 @@ interface Props {
   userId: string
   /** Photos upload into this workspace's folder. */
   workspaceId: string
+  bandName: string
+  /** Their real name, for exports: “You” means nothing in a shared sheet. */
+  myName: string
   /** UPI payment photos for each sale this person may see. */
   proofsBySale: Record<string, string[]>
   /** Orders paid on the band website (only approvers can see them). */
@@ -59,7 +64,7 @@ interface Props {
 type Tab = 'stock' | 'shows' | 'orders' | 'activity'
 type Stats = ReturnType<typeof statsByVariant>
 
-export function MerchView({ items, variants, moves, batches, shows, sales, kits, kitLines, members, accounts, canEdit, canApprove, userId, workspaceId, proofsBySale, onlineOrders, startOnOrders, startSelling }: Props) {
+export function MerchView({ items, variants, moves, batches, shows, sales, kits, kitLines, members, accounts, canEdit, canApprove, userId, workspaceId, bandName, myName, proofsBySale, onlineOrders, startOnOrders, startSelling }: Props) {
   const { money } = useMoney()
   const [tab, setTab] = useState<Tab>(startOnOrders && canApprove ? 'orders' : 'stock')
   const [showArchived, setShowArchived] = useState(false)
@@ -109,7 +114,10 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
 
   const shownItems = showArchived ? archivedItems : activeItems
   // Orders hold customers' addresses, so only the people who ship them see the tab.
-  const toShip = onlineOrders.filter(o => o.status === 'paid').length
+  const toShip = onlineOrders.filter(needsSending).length
+  const allOrders = useMemo(() => (canApprove
+    ? buildAllOrders({ orders: onlineOrders, sales, moves, items, variants, kitShows: Object.fromEntries(kits.map(k => [k.id, k.show?.id ? { id: k.show.id, title: k.show.title, show_date: k.show.show_date } : null])) })
+    : []), [canApprove, onlineOrders, sales, moves, items, variants, kits])
   const openItem = items.find(i => i.id === openItemId) ?? null
 
   return (
@@ -176,7 +184,7 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
           ) : tab === 'shows' ? (
             <ShowsTab kits={kits} moves={moves} sales={sales} items={items} variants={variants} />
           ) : tab === 'orders' && canApprove ? (
-            <Orders orders={onlineOrders} canAct={canApprove} members={members} userId={userId} workspaceId={workspaceId} proofsBySale={proofsBySale} />
+            <Orders orders={onlineOrders} rows={allOrders} bandName={bandName} myName={myName} canAct={canApprove} members={members} userId={userId} workspaceId={workspaceId} proofsBySale={proofsBySale} />
           ) : (
             <MerchLedger items={items} variants={variants} moves={moves} sales={sales} batches={batches} kits={kits} members={members} proofsBySale={proofsBySale} canEdit={canEdit} canApprove={canApprove} userId={userId} />
           )}

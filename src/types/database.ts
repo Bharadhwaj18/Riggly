@@ -1917,6 +1917,10 @@ export type Database = {
           stock_short: boolean
           tracking_number: string | null
           shipped_at: string | null
+          packed_at: string | null
+          delivered_at: string | null
+          carrier: string | null
+          notes: string | null
           cancelled_at: string | null
           cancel_reason: string | null
           refund_in_finance: boolean
@@ -1946,6 +1950,10 @@ export type Database = {
           stock_short?: boolean
           tracking_number?: string | null
           shipped_at?: string | null
+          packed_at?: string | null
+          delivered_at?: string | null
+          carrier?: string | null
+          notes?: string | null
           cancelled_at?: string | null
           cancel_reason?: string | null
           refund_in_finance?: boolean
@@ -1975,6 +1983,10 @@ export type Database = {
           stock_short?: boolean
           tracking_number?: string | null
           shipped_at?: string | null
+          packed_at?: string | null
+          delivered_at?: string | null
+          carrier?: string | null
+          notes?: string | null
           cancelled_at?: string | null
           cancel_reason?: string | null
           refund_in_finance?: boolean
@@ -2004,6 +2016,7 @@ export type Database = {
           created_at: string
           status: string
           sale_type: string
+          customer_name: string | null
           approved_by: string | null
           approved_at: string | null
         }
@@ -2020,6 +2033,7 @@ export type Database = {
           card_amount?: number
           online_amount?: number
           sale_type?: string
+          customer_name?: string | null
           held_by?: string | null
           account_id?: string | null
           finance_transaction_id?: string | null
@@ -2043,6 +2057,7 @@ export type Database = {
           card_amount?: number
           online_amount?: number
           sale_type?: string
+          customer_name?: string | null
           held_by?: string | null
           account_id?: string | null
           finance_transaction_id?: string | null
@@ -2332,6 +2347,22 @@ export type Database = {
       }
       update_offline_order: {
         Args: { p_order: string; p_details: Json }
+        Returns: undefined
+      }
+      move_merch_order: {
+        Args: { p_order: string; p_from: string; p_to: string }
+        Returns: undefined
+      }
+      update_merch_order: {
+        Args: { p_order: string; p_details: Json }
+        Returns: undefined
+      }
+      update_merch_sale_details: {
+        Args: { p_sale: string; p_customer: string; p_notes: string }
+        Returns: undefined
+      }
+      set_merch_giveaway_note: {
+        Args: { p_moves: string[]; p_note: string }
         Returns: undefined
       }
       delete_merch_order: {
