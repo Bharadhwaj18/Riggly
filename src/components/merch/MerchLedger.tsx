@@ -70,7 +70,7 @@ export function MerchLedger({ items, variants, moves, sales, batches, kits, memb
     r.kind === 'sale' ? (r.showTitle ?? 'Not at a show')
       : r.kind === 'restock' ? `Restock${r.supplier ? ` from ${r.supplier}` : ''}`
         : `${LEDGER_KIND_LABELS[r.kind]}${r.showTitle ? ` at ${r.showTitle}` : ''}`
-  const textOf = (r: LedgerRow) => [titleOf(r), linesText(r), r.note, r.personId && nameOf(r.personId), r.heldBy && nameOf(r.heldBy)].filter(Boolean).join(' ')
+  const textOf = (r: LedgerRow) => [titleOf(r), linesText(r), r.family && 'family', r.note, r.personId && nameOf(r.personId), r.heldBy && nameOf(r.heldBy)].filter(Boolean).join(' ')
 
   const filtered = filterLedger(rows, filter, textOf)
   const totals = ledgerTotals(filtered)
@@ -185,6 +185,7 @@ export function MerchLedger({ items, variants, moves, sales, batches, kits, memb
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-gray-900">
                       <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide', KIND_TONES[r.kind])}>{LEDGER_KIND_LABELS[r.kind]}</span>
                       <span className="min-w-0 truncate">{titleOf(r)}</span>
+                      {r.family && <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[10px] font-extrabold text-violet-800 dark:bg-violet-500/20 dark:text-violet-200">Family, at cost</span>}
                       {r.kitId && <span className="text-[11px] font-normal text-gray-500">kit</span>}
                     </p>
                     {r.lines.length > 0 && <p className="mt-0.5 text-xs text-gray-700">{linesText(r)}</p>}

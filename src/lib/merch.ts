@@ -157,18 +157,6 @@ export const saleTakings = (s: Pick<MerchSale, 'cash_amount' | 'upi_amount' | 'c
 export const expectedTotal = (lines: { qty: number; price: number }[]): number =>
   round2(lines.reduce((sum, l) => sum + Math.max(0, Math.trunc(l.qty)) * l.price, 0))
 
-/**
- * End-of-night count: units sold is what went out minus what came back.
- * Returns an error message when the numbers can't be right (more back than went out).
- */
-export function soldFromCount(tookOut: number, broughtBack: number): { sold: number } | { error: string } {
-  const out = Math.trunc(tookOut || 0)
-  const back = Math.trunc(broughtBack || 0)
-  if (out < 0 || back < 0) return { error: 'Counts can’t be negative.' }
-  if (back > out) return { error: 'More remaining than went out.' }
-  return { sold: out - back }
-}
-
 /** Sales grouped by show (null = not at a show), newest show first, for approving one show at a time. */
 export function groupSalesByShow<T extends Pick<MerchSale, 'show_id' | 'date'>>(sales: T[]): { showId: string | null; sales: T[] }[] {
   const groups = new Map<string, T[]>()

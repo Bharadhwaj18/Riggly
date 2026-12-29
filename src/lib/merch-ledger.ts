@@ -34,6 +34,8 @@ export interface LedgerRow {
   note: string | null
   supplier: string | null
   kitId: string | null
+  /** Sold at cost to family or friends. */
+  family: boolean
   /** Belongs to an order, so it's undone by cancelling the order. */
   fromOrder: boolean
   /** What deleting it removes. */
@@ -41,7 +43,7 @@ export interface LedgerRow {
 }
 
 type MoveIn = Pick<MerchMove, 'id' | 'variant_id' | 'qty' | 'reason' | 'date' | 'created_at' | 'sale_id' | 'batch_id' | 'kit_id' | 'note' | 'unit_price'> & { order_id?: string | null; show?: ShowRef }
-type SaleIn = Pick<MerchSale, 'id' | 'date' | 'created_at' | 'show_id' | 'kit_id' | 'created_by' | 'held_by' | 'status' | 'notes' | 'cash_amount' | 'upi_amount' | 'card_amount'> & { online_amount?: number | null; mode?: string; show?: ShowRef }
+type SaleIn = Pick<MerchSale, 'id' | 'date' | 'created_at' | 'show_id' | 'kit_id' | 'created_by' | 'held_by' | 'status' | 'notes' | 'cash_amount' | 'upi_amount' | 'card_amount'> & { online_amount?: number | null; mode?: string; sale_type?: string; show?: ShowRef }
 
 export function buildMerchLedger({ moves, sales, batches, variants, kitShows }: {
   moves: MoveIn[]
@@ -59,7 +61,7 @@ export function buildMerchLedger({ moves, sales, batches, variants, kitShows }: 
   const bySale = new Map<string, MoveIn[]>()
   const byBatch = new Map<string, MoveIn[]>()
   const rows: LedgerRow[] = []
-  const base = { lines: [], showId: null, showTitle: null, personId: null, heldBy: null, money: null, payment: null, status: null, note: null, supplier: null, kitId: null, fromOrder: false }
+  const base = { lines: [], showId: null, showTitle: null, personId: null, heldBy: null, money: null, payment: null, status: null, note: null, supplier: null, kitId: null, family: false, fromOrder: false }
 
   for (const m of moves) {
     if (m.sale_id) { bySale.set(m.sale_id, [...(bySale.get(m.sale_id) ?? []), m]); continue }
@@ -81,7 +83,7 @@ export function buildMerchLedger({ moves, sales, batches, variants, kitShows }: 
       units: ms.reduce((n, m) => n + m.qty, 0), lines: ms.map(m => line(m, -1)),
       showId: show?.id ?? null, showTitle: show?.title ?? null, personId: s.created_by, heldBy: s.held_by,
       money: saleTakings(s), payment: { cash: Number(s.cash_amount), upi: Number(s.upi_amount), card: Number(s.card_amount), online: Number(s.online_amount ?? 0) },
-      status: s.status === 'approved' || s.status === 'unpaid' ? s.status : 'pending', note: s.notes, kitId: s.kit_id,
+      status: s.status === 'approved' || s.status === 'unpaid' ? s.status : 'pending', note: s.notes, kitId: s.kit_id, family: s.sale_type === 'family',
       fromOrder: s.mode === 'online' || s.mode === 'order', ref: { type: 'sale', id: s.id },
     })
   }

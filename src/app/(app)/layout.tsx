@@ -21,7 +21,7 @@ import { OfflineChangesSync } from '@/components/offline/OfflineChangesSync'
 import { Suspense } from 'react'
 import { IdentifyUser } from '@/components/analytics/IdentifyUser'
 import type { ReactNode } from 'react'
-import { getWorkspaceContext, isFinanceApprover, navHiddenSections } from '@/lib/workspace'
+import { getWorkspaceContext, isFinanceApprover, merchScopeOf, navHiddenSections } from '@/lib/workspace'
 import { PageFade } from '@/components/layout/PageFade'
 import { PlayerProvider, PlayerSpacer } from '@/components/player/PlayerProvider'
 import { TooltipLayer } from '@/components/ui/TooltipLayer'
@@ -108,7 +108,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         currentWorkspaceId={currentWorkspaceId} hiddenSections={hiddenSections} inDemo={inDemo} />
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl px-4 pb-28 pt-16 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
-          <FinanceSettingsProvider settings={financeSettings} canApprove={!!ctx && isFinanceApprover(ctx.current)} workspaceId={currentWorkspaceId}><PageFade>{paused && ctx ? <WorkspacePaused workspaceName={ctx.current.workspace.name} /> : children}</PageFade><PlayerSpacer />{ctx && <QuickAddMenu allowed={{ shows: ctx.current.sections.shows === 'edit', setlists: ctx.current.sections.setlists === 'edit', finance: ctx.current.sections.finance === 'edit', calendar: ctx.current.sections.calendar === 'edit', tasks: ctx.current.sections.tasks === 'edit' }} />}{ctx?.current.sections.finance === 'edit' && <OfflineEntrySync />}</FinanceSettingsProvider>
+          <FinanceSettingsProvider settings={financeSettings} canApprove={!!ctx && isFinanceApprover(ctx.current)} workspaceId={currentWorkspaceId}><PageFade>{paused && ctx ? <WorkspacePaused workspaceName={ctx.current.workspace.name} /> : children}</PageFade><PlayerSpacer />{ctx && <QuickAddMenu allowed={{ shows: ctx.current.sections.shows === 'edit', setlists: ctx.current.sections.setlists === 'edit', finance: ctx.current.sections.finance === 'edit', calendar: ctx.current.sections.calendar === 'edit', tasks: ctx.current.sections.tasks === 'edit', merch: ctx.current.sections.merch === 'edit' && merchScopeOf(ctx.current) === 'full' }} />}{ctx?.current.sections.finance === 'edit' && <OfflineEntrySync />}</FinanceSettingsProvider>
         </div>
       </main>
       <TooltipLayer />

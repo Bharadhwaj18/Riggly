@@ -16,12 +16,14 @@ import { cn } from '@/lib/utils'
 import { formatDateDMY } from '@/lib/dates'
 import { todayISO } from '@/lib/shows'
 import { isLowStock, nextMerchShow, outInKits, statsByVariant, statsFor, sumStats, variantPrice, type MerchBatch, type MerchItem, type MerchKitLine, type MerchMove, type MerchVariant } from '@/lib/merch'
+import { sellItems } from '@/lib/merch-sell'
 import { buildMerchReport } from '@/lib/merch-report'
 import { buildMerchTimeline, type TimelineStatus } from '@/lib/merch-timeline'
 import { deleteMerchItem, setMerchItemArchived, setMerchVariantArchived } from '@/actions/merch'
 import { AdjustModal, ItemModal, RestockModal, VariantModal, type ShowOption } from './MerchForms'
 import { PendingApprovals, type AccountOption, type Person, type SaleWithShow } from './MerchSales'
 import { type KitWithShow } from './Kits'
+import { SellModal } from './SellModal'
 import { MerchReports } from './MerchReports'
 import { MerchLedger } from './MerchLedger'
 import { Orders, type Order } from './Orders'
@@ -50,16 +52,19 @@ interface Props {
   onlineOrders: Order[]
   /** Opened from an order link: start on the Orders tab. */
   startOnOrders?: boolean
+  /** Opened from a link to the sale form: start with it open. */
+  startSelling?: boolean
 }
 
 type Tab = 'stock' | 'shows' | 'orders' | 'activity'
 type Stats = ReturnType<typeof statsByVariant>
 
-export function MerchView({ items, variants, moves, batches, shows, sales, kits, kitLines, members, accounts, canEdit, canApprove, userId, workspaceId, proofsBySale, onlineOrders, startOnOrders }: Props) {
+export function MerchView({ items, variants, moves, batches, shows, sales, kits, kitLines, members, accounts, canEdit, canApprove, userId, workspaceId, proofsBySale, onlineOrders, startOnOrders, startSelling }: Props) {
   const { money } = useMoney()
   const [tab, setTab] = useState<Tab>(startOnOrders && canApprove ? 'orders' : 'stock')
   const [showArchived, setShowArchived] = useState(false)
   const [openItemId, setOpenItemId] = useState<string | null>(null)
+  const [selling, setSelling] = useState(!!startSelling && canEdit)
 
   const [itemModal, setItemModal] = useState<{ open: boolean; item: MerchItem | null }>({ open: false, item: null })
   const [variantModal, setVariantModal] = useState<{ open: boolean; item: MerchItem | null; variant: MerchVariant | null }>({ open: false, item: null, variant: null })
@@ -88,10 +93,19 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
   // Units sold and money actually taken, all time: the same totals as the report, so discounts and postage count.
   const allTime = useMemo(() => buildMerchReport({ items, variants, moves, sales, kits, period: {} }).totals, [items, variants, moves, sales, kits])
 
+  // What was in each sale, for the approval list.
+  const itemsText = (saleId: string) => moves.filter(m => m.sale_id === saleId && m.reason === 'sale').map(m => {
+    const v = variants.find(x => x.id === m.variant_id)
+    const name = items.find(i => i.id === v?.item_id)?.name ?? 'Removed item'
+    return `${name}${v && variants.filter(x => x.item_id === v.item_id).length > 1 ? ` ${v.label}` : ''}${m.qty < -1 ? ` ×${-m.qty}` : ''}`
+  }).join(', ')
+
   // The next show and how its merch stands: no kit yet, packed, or already sold.
   const today = todayISO()
   const nextShow = nextMerchShow(shows, kits, today)
   const nextKit = nextShow ? kits.find(k => k.show?.id === nextShow.id) ?? null : null
+
+  const forSale = useMemo(() => sellItems({ items, variants, moves, kits, kitLines }), [items, variants, moves, kits, kitLines])
 
   const shownItems = showArchived ? archivedItems : activeItems
   // Orders hold customers' addresses, so only the people who ship them see the tab.
@@ -105,7 +119,7 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
         subtitle="What’s in the box, what it cost, and what went out."
         action={canEdit && items.length > 0 ? (
           <div className="flex items-center gap-2">
-            <Button asChild><Link href="/merch/sell"><ShoppingBag className="h-4 w-4" />Sell</Link></Button>
+            <Button onClick={() => setSelling(true)}><ShoppingBag className="h-4 w-4" />Sell</Button>
             <MoreMenu items={[
               ...(canApprove ? [{ label: 'Add an order', icon: Truck, href: '/merch/orders/new' }] : []),
               ...(canApprove ? [{ label: 'Pack a kit for a show', icon: Package, href: '/merch/kits/new' }] : []),
@@ -127,7 +141,7 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
         <>
           {nextShow && <NextShowCard show={nextShow} today={today} kit={nextKit} canApprove={canApprove} leadName={nextKit?.lead_id ? nameOf(nextKit.lead_id) : null} />}
 
-          <PendingApprovals sales={sales.filter(s => !s.kit_id)} moves={moves} members={members} accounts={accounts} canApprove={canApprove} userId={userId} closedKits={closedKits} proofsBySale={proofsBySale} />
+          <PendingApprovals sales={sales.filter(s => !s.kit_id)} moves={moves} members={members} accounts={accounts} canApprove={canApprove} userId={userId} closedKits={closedKits} proofsBySale={proofsBySale} itemsText={itemsText} />
 
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Tile label="In stock" value={`${totals.stock}`} sub={`worth ${money(totals.stockValue)} at cost`} />
@@ -167,6 +181,15 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
             <MerchLedger items={items} variants={variants} moves={moves} sales={sales} batches={batches} kits={kits} members={members} proofsBySale={proofsBySale} canEdit={canEdit} canApprove={canApprove} userId={userId} />
           )}
         </>
+      )}
+
+      {canEdit && (
+        <SellModal open={selling} items={forSale} members={members.filter(m => !m.crew)} userId={userId} workspaceId={workspaceId}
+          onOpenChange={v => {
+            setSelling(v)
+            // So reloading doesn’t open the form again.
+            if (!v && startSelling) window.history.replaceState(null, '', '/merch')
+          }} />
       )}
 
       <ItemSheet
@@ -462,7 +485,7 @@ function ShowsTab({ kits, moves, sales, items, variants }: { kits: KitWithShow[]
                 <span className="absolute -left-[1.6rem] top-4 h-3 w-3 rounded-full border-2 border-white bg-brand-400" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-gray-900">{r.title}</p>
-                  <p className="text-xs text-gray-500">{[r.date && formatDateDMY(r.date), r.kitId ? 'Kit' : 'Sell page', `${r.units} sold`].filter(Boolean).join(' · ')}</p>
+                  <p className="text-xs text-gray-500">{[r.date && formatDateDMY(r.date), r.kitId ? 'Kit' : 'One-off sales', `${r.units} sold`].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className="text-sm font-bold tabular-nums text-gray-900">{money(r.money)}</span>

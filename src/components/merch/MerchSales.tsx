@@ -32,6 +32,9 @@ function unitsOf(moves: MerchMove[], saleIds: Set<string>) {
   return moves.reduce((n, m) => (m.sale_id && saleIds.has(m.sale_id) ? n - m.qty : n), 0)
 }
 
+/** What each sale had in it, e.g. "Logo tee M ×2, Tote bag". */
+export type SaleItemsText = (saleId: string) => string
+
 function paymentLine(sales: SaleWithShow[], money: (n: number) => string) {
   const cash = sales.reduce((n, s) => n + Number(s.cash_amount), 0)
   const upi = sales.reduce((n, s) => n + Number(s.upi_amount), 0)
@@ -44,7 +47,7 @@ function paymentLine(sales: SaleWithShow[], money: (n: number) => string) {
 /** A kit whose stall was closed and is waiting for an approver. */
 export interface ClosedKit { id: string; title: string; date: string | null; closedBy: string; money: number }
 
-export function PendingApprovals({ sales, moves, members, accounts, canApprove, userId, closedKits = [], proofsBySale = {} }: {
+export function PendingApprovals({ sales, moves, members, accounts, canApprove, userId, closedKits = [], proofsBySale = {}, itemsText }: {
   sales: SaleWithShow[]
   moves: MerchMove[]
   members: Person[]
@@ -53,6 +56,7 @@ export function PendingApprovals({ sales, moves, members, accounts, canApprove, 
   userId: string
   closedKits?: ClosedKit[]
   proofsBySale?: Record<string, string[]>
+  itemsText: SaleItemsText
 }) {
   const { money } = useMoney()
   const [approving, setApproving] = useState<SaleWithShow[] | null>(null)
@@ -97,7 +101,7 @@ export function PendingApprovals({ sales, moves, members, accounts, canApprove, 
                 <p className="text-sm font-bold tabular-nums text-gray-900">{money(total)}</p>
                 {canApprove && <Button size="sm" onClick={() => setApproving(g.sales)}><Check className="h-4 w-4" />Approve</Button>}
               </div>
-              <SaleRows sales={g.sales} members={members} canApprove={canApprove} userId={userId} proofsBySale={proofsBySale} />
+              <SaleRows sales={g.sales} members={members} canApprove={canApprove} userId={userId} proofsBySale={proofsBySale} itemsText={itemsText} />
             </div>
           )
         })}
@@ -107,7 +111,7 @@ export function PendingApprovals({ sales, moves, members, accounts, canApprove, 
   )
 }
 
-function SaleRows({ sales, members, canApprove, userId, proofsBySale }: { sales: SaleWithShow[]; members: Person[]; canApprove: boolean; userId: string; proofsBySale: Record<string, string[]> }) {
+function SaleRows({ sales, members, canApprove, userId, proofsBySale, itemsText }: { sales: SaleWithShow[]; members: Person[]; canApprove: boolean; userId: string; proofsBySale: Record<string, string[]>; itemsText: SaleItemsText }) {
   const { money } = useMoney()
   const router = useRouter()
   const toast = useToast()
@@ -133,8 +137,12 @@ function SaleRows({ sales, members, canApprove, userId, proofsBySale }: { sales:
     <ul className="mt-2 space-y-1 border-t border-brand-100 pt-2">
       {sales.map(s => (
         <li key={s.id} className="flex items-center gap-2 text-xs text-gray-600">
-          <span className="min-w-0 flex-1 truncate">
-            {money(saleTakings(s))} · {s.mode === 'online' ? 'website order' : s.mode === 'order' ? 'offline order' : s.mode === 'count' ? 'count' : 'stall'} · {s.mode === 'online' ? 'paid online' : `recorded by ${nameOf(s.created_by)}`}, money with {nameOf(s.held_by)}{s.notes ? ` · ${s.notes}` : ''}
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-gray-900">
+              {money(saleTakings(s))}{itemsText(s.id) && <span className="font-normal text-gray-700"> · {itemsText(s.id)}</span>}
+              {s.sale_type === 'family' && <span className="ml-1.5 inline-block rounded-md bg-violet-100 px-1.5 py-0.5 align-middle text-[10px] font-extrabold text-violet-800 dark:bg-violet-500/20 dark:text-violet-200">Family, at cost</span>}
+            </span>
+            {s.mode === 'online' ? 'website order' : s.mode === 'order' ? 'offline order' : s.mode === 'count' ? 'count' : s.mode === 'manual' ? 'one-off sale' : 'stall'} · {s.mode === 'online' ? 'paid online' : `recorded by ${nameOf(s.created_by)}`}, money with {nameOf(s.held_by)}{s.notes ? ` · ${s.notes}` : ''}
           </span>
           <UpiProofLink paths={proofsBySale[s.id] ?? []} />
           {s.mode !== 'online' && s.mode !== 'order' && (canApprove || s.created_by === userId) && (
@@ -214,7 +222,7 @@ export function SalesByShow({ sales, moves }: { sales: SaleWithShow[]; moves: Me
   const groups = groupSalesByShow(sales).filter(g => !query.trim() || groupTitle(g.sales).toLowerCase().includes(query.trim().toLowerCase()))
 
   if (!sales.length) {
-    return <p className="py-6 text-center text-sm text-gray-500">No sales yet. Pack a kit for a show, or use <Link href="/merch/sell" className="font-semibold text-brand-400 hover:underline">Sell</Link> for sales outside a show.</p>
+    return <p className="py-6 text-center text-sm text-gray-500">No sales yet. Pack a kit for a show, or use <Link href="/merch?sell=1" className="font-semibold text-brand-400 hover:underline">Sell</Link> for sales outside a show.</p>
   }
 
   return (

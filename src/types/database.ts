@@ -2003,6 +2003,7 @@ export type Database = {
           created_by: string
           created_at: string
           status: string
+          sale_type: string
           approved_by: string | null
           approved_at: string | null
         }
@@ -2018,6 +2019,7 @@ export type Database = {
           upi_amount?: number
           card_amount?: number
           online_amount?: number
+          sale_type?: string
           held_by?: string | null
           account_id?: string | null
           finance_transaction_id?: string | null
@@ -2040,6 +2042,7 @@ export type Database = {
           upi_amount?: number
           card_amount?: number
           online_amount?: number
+          sale_type?: string
           held_by?: string | null
           account_id?: string | null
           finance_transaction_id?: string | null

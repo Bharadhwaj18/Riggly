@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atHome, closeoutCounts, closeoutMoney, closeoutSold, countFixFor, crossedLowStock, kitLeft, nextMerchShow, kitSoldByVariant, outInKits, expectedTotal, groupSalesByShow, isLowStock, parseVariantLabels, saleTakings, signedQty, soldFromCount, statsByVariant, statsFor, sumStats, unitCostOf, variantPrice } from './merch'
+import { atHome, closeoutCounts, closeoutMoney, closeoutSold, countFixFor, crossedLowStock, kitLeft, nextMerchShow, kitSoldByVariant, outInKits, expectedTotal, groupSalesByShow, isLowStock, parseVariantLabels, saleTakings, signedQty, statsByVariant, statsFor, sumStats, unitCostOf, variantPrice } from './merch'
 
 const move = (variant_id: string, qty: number, reason: string, unit_cost: number | null = null, unit_price: number | null = null) =>
   ({ variant_id, qty, reason, unit_cost, unit_price })
@@ -93,12 +93,6 @@ describe('sales helpers', () => {
   })
   it('works out what units should have brought in', () => {
     expect(expectedTotal([{ qty: 3, price: 500 }, { qty: 2, price: 200 }, { qty: -1, price: 100 }])).toBe(1900)
-  })
-  it('works out units sold from an end-of-night count', () => {
-    expect(soldFromCount(20, 12)).toEqual({ sold: 8 })
-    expect(soldFromCount(5, 5)).toEqual({ sold: 0 })
-    expect(soldFromCount(3, 4)).toEqual({ error: 'More remaining than went out.' })
-    expect(soldFromCount(-1, 0)).toEqual({ error: 'Counts can’t be negative.' })
   })
   it('groups sales by show, newest first, with no-show sales on their own', () => {
     const groups = groupSalesByShow([

@@ -8,7 +8,8 @@ import { formatMoney } from '@/lib/finance/settings'
 import { sendNotification } from '@/actions/notifications'
 import { notifyLowStock } from '@/lib/merch-alerts'
 import { proofProblem } from '@/lib/merch-proofs'
-import { ADJUST_REASONS, parseVariantLabels, saleTakings, signedQty, unitCostOf, variantPrice, type AdjustReason, type SaleMode } from '@/lib/merch'
+import { ADJUST_REASONS, parseVariantLabels, saleTakings, signedQty, statsByVariant, statsFor, unitCostOf, variantPrice, type AdjustReason, type SaleMode } from '@/lib/merch'
+import { soldPrice, type SaleType } from '@/lib/merch-sell'
 
 type Result = { error?: string; id?: string }
 
@@ -23,10 +24,21 @@ const money = (n: unknown): number | null => {
 }
 const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
 const friendly = (message: string) =>
+  /sale_type/.test(message) && /schema cache|does not exist/i.test(message) ? 'Family sales aren’t switched on yet. Whoever looks after Riggly’s database needs to run the family sales update first.' :
   /merch_items_name_idx/.test(message) ? 'You already have an item with that name.'
     : /merch_variants_label_idx/.test(message) ? 'That item already has a variant with that name.'
       : /row-level security|permission denied/i.test(message) ? 'You don’t have permission to change merch in this workspace.'
         : message
+
+/** One entry per size, positive whole units only. */
+function unitsByVariant(lines: { variantId: string; qty: number }[] | undefined): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const l of lines ?? []) {
+    const q = Math.trunc(Number(l.qty))
+    if (l.variantId && q > 0) out.set(l.variantId, (out.get(l.variantId) ?? 0) + q)
+  }
+  return out
+}
 
 function done() {
   revalidatePath('/merch')
@@ -282,6 +294,30 @@ export async function adjustMerchStock(input: AdjustInput): Promise<Result> {
   return { id: data.id }
 }
 
+export interface GiveawayInput {
+  date: string
+  lines: { variantId: string; qty: number }[]
+  /** Who it was for, or anything else worth remembering. */
+  note?: string | null
+}
+
+/** Logs items given away, all together or not at all. They come off stock and count as a cost; Finance isn't touched. */
+export async function recordMerchGiveaway(input: GiveawayInput): Promise<Result> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Not signed in' }
+  if (!isDate(input.date)) return { error: 'Pick a date.' }
+  const units = unitsByVariant(input.lines)
+  if (!units.size) return { error: 'Pick what was given away.' }
+  const workspace_id = await requireWorkspaceId()
+  const { error } = await supabase.from('merch_stock_moves').insert([...units].map(([variant_id, n]) => ({
+    workspace_id, variant_id, qty: signedQty('giveaway', n), reason: 'giveaway', date: input.date, note: clean(input.note, 500),
+  })))
+  if (error) return { error: friendly(error.message) }
+  await notifyLowStock(workspace_id, user.id, new Map([...units].map(([id, n]) => [id, -n])))
+  done()
+  return {}
+}
+
 /** Undoes one hand-logged adjustment. Restocks and sales are removed through their batch or sale instead. */
 export async function deleteMerchMove(id: string): Promise<Result> {
   const { supabase, user } = await signedIn()
@@ -306,6 +342,8 @@ export interface SaleInput {
   showId?: string | null
   date: string
   mode: SaleMode
+  /** 'family': sold for what it cost to make. */
+  type?: SaleType
   lines: { variantId: string; qty: number }[]
   cash?: number | null
   upi?: number | null
@@ -334,13 +372,11 @@ export async function recordMerchSale(input: SaleInput): Promise<Result> {
   if (!user) return { error: 'Not signed in' }
   if (!isDate(input.date)) return { error: 'Pick a date.' }
   if (!['count', 'stall', 'manual'].includes(input.mode)) return { error: 'Unknown kind of sale.' }
+  const type: SaleType = input.type ?? 'normal'
+  if (type !== 'normal' && type !== 'family') return { error: 'Unknown kind of sale.' }
 
   // One line per variant, positive whole units.
-  const qtyByVariant = new Map<string, number>()
-  for (const l of input.lines ?? []) {
-    const q = Math.trunc(Number(l.qty))
-    if (l.variantId && q > 0) qtyByVariant.set(l.variantId, (qtyByVariant.get(l.variantId) ?? 0) + q)
-  }
+  const qtyByVariant = unitsByVariant(input.lines)
   const amounts = [money(input.cash), money(input.upi), money(input.card)].map(a => a ?? 0)
   if (amounts.some(Number.isNaN)) return { error: 'Enter valid amounts.' }
   const [cash_amount, upi_amount, card_amount] = amounts
@@ -354,6 +390,14 @@ export async function recordMerchSale(input: SaleInput): Promise<Result> {
     ? await supabase.from('merch_variants').select('id, price, item:merch_items(price)').in('id', ids).eq('workspace_id', workspace_id)
     : { data: [] }
   if ((variants ?? []).length !== ids.length) return { error: 'Some of those items are no longer there. Reload and try again.' }
+
+  // A family sale's units are logged at what they cost, so reports don't show a profit on them.
+  let stats: ReturnType<typeof statsByVariant> | null = null
+  if (type === 'family' && ids.length) {
+    const { data: restocks, error: rError } = await supabase.from('merch_stock_moves').select('variant_id, qty, reason, unit_cost, unit_price').eq('workspace_id', workspace_id).eq('reason', 'restock').in('variant_id', ids)
+    if (rError) return { error: friendly(rError.message) }
+    stats = statsByVariant(restocks ?? [])
+  }
 
   if (input.showId) {
     const { data: show } = await supabase.from('shows').select('id').eq('id', input.showId).eq('workspace_id', workspace_id).maybeSingle()
@@ -371,6 +415,7 @@ export async function recordMerchSale(input: SaleInput): Promise<Result> {
   const { data: sale, error } = await supabase.from('merch_sales').insert({
     workspace_id, show_id: input.showId || null, date: input.date, mode: input.mode,
     cash_amount, upi_amount, card_amount, held_by, notes: clean(input.notes, 2000),
+    ...(type === 'family' ? { sale_type: type } : {}),
   }).select('id').single()
   if (error) return { error: friendly(error.message) }
 
@@ -379,7 +424,7 @@ export async function recordMerchSale(input: SaleInput): Promise<Result> {
       const item = Array.isArray(v.item) ? v.item[0] : v.item
       return {
         workspace_id, variant_id: v.id, qty: -(qtyByVariant.get(v.id) ?? 0), reason: 'sale',
-        unit_price: variantPrice({ price: item?.price ?? 0 }, v), show_id: input.showId || null, sale_id: sale.id, date: input.date,
+        unit_price: soldPrice(type, variantPrice({ price: item?.price ?? 0 }, v), stats ? statsFor(stats, v.id).avgCost : null), show_id: input.showId || null, sale_id: sale.id, date: input.date,
       }
     }))
     if (mError) {
@@ -407,7 +452,7 @@ export async function recordMerchSale(input: SaleInput): Promise<Result> {
       merchApproverIds(supabase, workspace_id, user.id),
     ])
     const units = [...qtyByVariant.values()].reduce((a, b) => a + b, 0)
-    const title = `${actor?.display_name ?? 'Someone'} recorded ${await moneyText(total)} of merch sales`
+    const title = `${actor?.display_name ?? 'Someone'} recorded ${await moneyText(total)} of ${type === 'family' ? 'family merch sales' : 'merch sales'}`
     for (const recipientId of approvers) {
       await sendNotification({ recipientId, title, body: `${units} unit${units === 1 ? '' : 's'}, waiting for your approval`, link: '/merch', type: 'merch_sale_pending' })
     }
