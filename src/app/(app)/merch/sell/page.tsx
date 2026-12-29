@@ -27,6 +27,8 @@ export default async function MerchSellPage({ searchParams }: { searchParams: Pr
       items={merch.items.filter(i => !i.archived_at)}
       variants={merch.variants.filter(v => !v.archived_at)}
       moves={merch.moves}
+      kits={merch.kits}
+      kitLines={merch.kitLines}
       sales={merch.sales}
       members={profiles.map(p => ({ id: p.id, name: p.id === user?.id ? 'You' : (p.display_name?.trim() || 'Member') }))}
       userId={user?.id ?? ''}

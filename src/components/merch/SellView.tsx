@@ -16,7 +16,7 @@ import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { cn } from '@/lib/utils'
 import { formatDateDMY } from '@/lib/dates'
 import { todayISO } from '@/lib/shows'
-import { expectedTotal, saleTakings, soldFromCount, statsByVariant, statsFor, variantPrice, type MerchItem, type MerchMove, type MerchSale, type MerchVariant, type PaymentMethod } from '@/lib/merch'
+import { atHome, expectedTotal, outInKits, saleTakings, soldFromCount, statsByVariant, variantPrice, type MerchItem, type MerchKit, type MerchKitLine, type MerchMove, type MerchSale, type MerchVariant, type PaymentMethod } from '@/lib/merch'
 import { deleteMerchSale, recordMerchSale } from '@/actions/merch'
 import { ItemHeading } from './ItemHeading'
 import { UpiProofLink, UpiProofPicker, proofMissing, uploadProofs, type PickedProof } from './UpiProof'
@@ -28,6 +28,9 @@ interface Props {
   variants: MerchVariant[]
   moves: MerchMove[]
   sales: SaleWithShow[]
+  /** What's packed for shows isn't here to sell. */
+  kits: MerchKit[]
+  kitLines: MerchKitLine[]
   members: { id: string; name: string }[]
   userId: string
   /** Set when someone came here to sell at a show that has no kit yet: that show's name. */
@@ -46,7 +49,7 @@ const METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'card', label: 'Card' },
 ]
 
-export function SellView({ items, variants, moves, sales, members, userId, showWithoutKit, canEdit, workspaceId, proofsBySale }: Props) {
+export function SellView({ items, variants, moves, sales, kits, kitLines, members, userId, showWithoutKit, canEdit, workspaceId, proofsBySale }: Props) {
   const { money } = useMoney()
   const router = useRouter()
   const toast = useToast()
@@ -55,6 +58,8 @@ export function SellView({ items, variants, moves, sales, members, userId, showW
   const [heldBy, setHeldBy] = useState(userId)
 
   const stats = statsByVariant(moves)
+  const out = outInKits(kits, kitLines, moves)
+  const stockOf = (id: string) => atHome(stats, out, id)
   const priceOf = (v: MerchVariant) => variantPrice(items.find(i => i.id === v.item_id) ?? { price: 0 }, v)
   // Only sales that weren't at a show, on this date.
   const daySales = sales.filter(s => s.mode !== 'order' && s.mode !== 'online' && !s.show_id && !s.kit_id && s.date === date)
@@ -109,7 +114,7 @@ export function SellView({ items, variants, moves, sales, members, userId, showW
         <>
           <SegmentedTabs className="mb-4 [&>button]:leading-tight" value={mode} onChange={setMode} tabs={[{ value: 'stall', label: 'At the stall' }, { value: 'count', label: 'End-of-night count' }]} />
           {mode === 'stall'
-            ? <StallMode key={date} items={sellable} variants={variants} stockOf={id => statsFor(stats, id).stock} priceOf={priceOf}
+            ? <StallMode key={date} items={sellable} variants={variants} stockOf={stockOf} priceOf={priceOf}
                 onSave={async (lines, method, amount, proofs) => {
                   const up = await upload(method === 'upi' ? proofs : [])
                   if (up.error) { toast(up.error, 'error'); return false }
@@ -119,7 +124,7 @@ export function SellView({ items, variants, moves, sales, members, userId, showW
                   router.refresh()
                   return true
                 }} />
-            : <CountMode key={date} items={sellable} variants={variants} stockOf={id => statsFor(stats, id).stock} priceOf={priceOf}
+            : <CountMode key={date} items={sellable} variants={variants} stockOf={stockOf} priceOf={priceOf}
                 onSave={async (lines, paid, notes, proofs) => {
                   const up = await upload(paid.upi > 0 ? proofs : [])
                   if (up.error) { toast(up.error, 'error'); return false }
@@ -166,6 +171,8 @@ function StallMode({ items, variants, stockOf, priceOf, onSave }: {
   const paid = amount === null ? total : Number(amount || 0)
   const add = (id: string, d: number) => setCart(c => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }))
 
+  const short = lines.some(l => l.qty > stockOf(l.variantId))
+
   const save = async () => {
     setBusy(true)
     const ok = await onSave(lines, method, paid, proofs)
@@ -190,7 +197,7 @@ function StallMode({ items, variants, stockOf, priceOf, onSave }: {
                 >
                   <span className="block truncate text-sm font-bold text-gray-900">{v.label}</span>
                   <span className="block truncate text-xs text-gray-500">{money(priceOf(v))}</span>
-                  <span className={cn('block truncate text-[11px]', left <= 0 ? 'font-semibold text-red-700' : 'text-gray-500')}>{left} left</span>
+                  <span className={cn('block truncate text-[11px]', left <= 0 ? 'font-semibold text-red-700' : 'text-gray-500')}>{left < 0 ? `${-left} short` : `${left} left`}</span>
                   {inCart > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-400 px-1.5 text-xs font-bold text-white">{inCart}</span>}
                 </button>
               )
@@ -219,6 +226,7 @@ function StallMode({ items, variants, stockOf, priceOf, onSave }: {
                 )
               })}
             </ul>
+            {short && <p className="text-xs font-semibold text-amber-600">That’s more than you have at home. Anything packed for a show isn’t counted here.</p>}
             <div className="flex flex-wrap items-end gap-3 border-t border-brand-100 pt-3">
               <div className="flex gap-1.5">
                 {METHODS.map(m => (
@@ -298,7 +306,7 @@ function CountMode({ items, variants, stockOf, priceOf, onSave }: {
                 <tr key={v.id} className="border-t border-brand-100">
                   <td className="px-4 py-1.5 text-gray-900">
                     {item.name} · {v.label}
-                    <span className="block text-[11px] text-gray-500">{stockOf(v.id)} in stock · {money(priceOf(v))}</span>
+                    <span className="block text-[11px] text-gray-500">{stockOf(v.id)} at home · {money(priceOf(v))}</span>
                   </td>
                   <td className="px-2 py-1.5 text-right"><input aria-label={`${item.name} ${v.label} took out`} type="number" inputMode="numeric" min={0} step={1} className={cell} value={r.c.out} onChange={e => set(v.id, 'out', e.target.value)} /></td>
                   <td className="px-2 py-1.5 text-right"><input aria-label={`${item.name} ${v.label} remaining`} type="number" inputMode="numeric" min={0} step={1} className={cell} value={r.c.back} onChange={e => set(v.id, 'back', e.target.value)} /></td>

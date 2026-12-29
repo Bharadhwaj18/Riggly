@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeoutCounts, closeoutSold, countFixFor, crossedLowStock, kitLeft, kitSoldByVariant, outInKits, expectedTotal, groupSalesByShow, isLowStock, parseVariantLabels, saleTakings, signedQty, soldFromCount, statsByVariant, statsFor, sumStats, unitCostOf, variantPrice } from './merch'
+import { atHome, closeoutCounts, closeoutMoney, closeoutSold, countFixFor, crossedLowStock, kitLeft, nextMerchShow, kitSoldByVariant, outInKits, expectedTotal, groupSalesByShow, isLowStock, parseVariantLabels, saleTakings, signedQty, soldFromCount, statsByVariant, statsFor, sumStats, unitCostOf, variantPrice } from './merch'
 
 const move = (variant_id: string, qty: number, reason: string, unit_cost: number | null = null, unit_price: number | null = null) =>
   ({ variant_id, qty, reason, unit_cost, unit_price })
@@ -178,5 +178,62 @@ describe('closeoutCounts', () => {
   })
   it('never counts more remaining than should be, or fewer than none', () => {
     expect(closeoutCounts(lines, { m: 99, l: -2 }, {}).map(c => c.returned)).toEqual([6, 0])
+  })
+})
+
+describe('closeoutMoney', () => {
+  const tapped = { cash: 900, upi: 800, card: 700 } // the card sale was an 800 tee sold for 700
+
+  it('keeps a discount given at the stall instead of asking for it back as cash', () => {
+    expect(closeoutMoney(tapped, [])).toEqual({ expected: 2400, suggested: tapped })
+  })
+  it('adds only items sold but not tapped, as cash at their price', () => {
+    expect(closeoutMoney(tapped, [{ qty: 1, price: 800 }])).toEqual({ expected: 3200, suggested: { cash: 1700, upi: 800, card: 700 } })
+  })
+  it('keeps money taken over the list price, and tapped freebies, as they were', () => {
+    expect(closeoutMoney({ cash: 1000, upi: 0, card: 0 }, []).expected).toBe(1000)
+    expect(closeoutMoney({ cash: 0, upi: 0, card: 0 }, []).expected).toBe(0)
+  })
+  it('rounds to paise', () => {
+    expect(closeoutMoney({ cash: 0.1, upi: 0.2, card: 0 }, []).expected).toBe(0.3)
+  })
+})
+
+describe('atHome', () => {
+  it('leaves out what is packed for a show', () => {
+    const stats = statsByVariant([move('xl', 2, 'restock'), move('m', 9, 'restock')])
+    const out = outInKits([{ id: 'k', status: 'open' }], [{ kit_id: 'k', variant_id: 'xl', taken: 2, returned: null }, { kit_id: 'k', variant_id: 'm', taken: 5, returned: null }], [])
+    expect(atHome(stats, out, 'xl')).toBe(0)
+    expect(atHome(stats, out, 'm')).toBe(4)
+    expect(atHome(stats, out, 'never-stocked')).toBe(0)
+  })
+})
+
+describe('nextMerchShow', () => {
+  const today = '2026-12-29'
+  const last = { id: 'last', show_date: '2026-12-28' }
+  const tonight = { id: 'tonight', show_date: '2026-12-29' }
+  const later = { id: 'later', show_date: '2026-12-31' }
+  const all = [later, tonight, last, { id: 'undated', show_date: null }]
+  const kit = (id: string, status: string) => ({ status, show: { id } })
+
+  it('picks today’s show on the day itself, with or without a kit', () => {
+    expect(nextMerchShow(all, [], today)?.id).toBe('tonight')
+    expect(nextMerchShow(all, [kit('tonight', 'open')], today)?.id).toBe('tonight')
+    expect(nextMerchShow(all, [kit('tonight', 'closed')], today)?.id).toBe('tonight')
+  })
+  it('moves on once today’s kit is approved', () => {
+    expect(nextMerchShow(all, [kit('tonight', 'approved')], today)?.id).toBe('later')
+  })
+  it('keeps last night’s stall in reach after midnight until it’s closed', () => {
+    expect(nextMerchShow(all, [kit('last', 'open')], today)?.id).toBe('last')
+    expect(nextMerchShow(all, [kit('last', 'closed')], today)?.id).toBe('tonight')
+    expect(nextMerchShow(all, [kit('last', 'open'), kit('tonight', 'open')], today)?.id).toBe('tonight')
+  })
+  it('does not let a kit packed early for a later show hide today’s', () => {
+    expect(nextMerchShow(all, [kit('later', 'open')], today)?.id).toBe('tonight')
+  })
+  it('is empty with nothing coming up', () => {
+    expect(nextMerchShow([last], [], today)).toBeNull()
   })
 })

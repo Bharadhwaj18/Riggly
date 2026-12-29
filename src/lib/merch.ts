@@ -4,6 +4,7 @@
 // damaged, +/- count fix). Cost per unit is the average of what restocks cost, weighted by how many came in.
 
 import type { Database } from '@/types/database'
+import { addDaysISO } from '@/lib/dates'
 
 export type MerchItem = Database['public']['Tables']['merch_items']['Row']
 export type MerchVariant = Database['public']['Tables']['merch_variants']['Row']
@@ -224,6 +225,24 @@ export function outInKits(kits: Pick<MerchKit, 'id' | 'status'>[], lines: Pick<M
   return out
 }
 
+/** Units at home, free to sell or ship: everything in stock, minus what's packed for a show. */
+export const atHome = (stats: Map<string, VariantStats>, out: Map<string, number>, variantId: string): number =>
+  statsFor(stats, variantId).stock - (out.get(variantId) ?? 0)
+
+/**
+ * The show the Merch page leads with. A stall that's open today, or still open from last night, comes first, so it's
+ * one tap away while it's selling. Otherwise today's show (until its kit is approved), then the next one coming up.
+ */
+export function nextMerchShow<T extends { id: string; show_date: string | null }>(
+  shows: T[], kits: { status: string; show: { id: string } | null }[], today: string,
+): T | null {
+  const statusOf = (s: T) => kits.find(k => k.show?.id === s.id)?.status
+  const yesterday = addDaysISO(today, -1)
+  const dated = shows.filter(s => s.show_date).sort((a, b) => a.show_date!.localeCompare(b.show_date!))
+  const selling = dated.filter(s => (s.show_date === today || s.show_date === yesterday) && statusOf(s) === 'open').at(-1)
+  return selling ?? dated.find(s => (s.show_date === today ? statusOf(s) !== 'approved' : s.show_date! > today)) ?? null
+}
+
 export const KIT_STATUS_LABELS: Record<KitStatus, string> = { open: 'At the show', closed: 'Waiting for approval', approved: 'Done' }
 
 /** A size just crossed its low-stock level: above it before this change, at or below it now. */
@@ -260,4 +279,16 @@ export function closeoutCounts(
       soldTotal: l.sold + (reason === 'sold' ? short : 0),
     }
   })
+}
+
+/**
+ * The money to expect at close: what the stall actually took (so a discount stays a discount), plus anything sold but
+ * not tapped at its price. Untapped sales are suggested as cash, since UPI and card payments are usually tapped.
+ */
+export function closeoutMoney(tapped: Record<PaymentMethod, number>, untapped: { qty: number; price: number }[]) {
+  const extra = expectedTotal(untapped)
+  return {
+    expected: round2(tapped.cash + tapped.upi + tapped.card + extra),
+    suggested: { ...tapped, cash: round2(tapped.cash + extra) },
+  }
 }

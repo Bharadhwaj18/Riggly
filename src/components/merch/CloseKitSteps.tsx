@@ -11,7 +11,7 @@ import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { useToast } from '@/components/ui/Toaster'
 import { updateKitSale } from '@/actions/merch-kits'
 import { cn } from '@/lib/utils'
-import { closeoutCounts, expectedTotal, kitLeft, type ShortReason } from '@/lib/merch'
+import { closeoutCounts, closeoutMoney, expectedTotal, kitLeft, type ShortReason } from '@/lib/merch'
 import type { KitLineView } from './KitView'
 
 const REASONS: { value: ShortReason; label: string }[] = [
@@ -64,11 +64,13 @@ export function CloseKitSteps({ kitId, lines, stallSales, tappedBy, onClose, onC
   const soldTotal = counts.reduce((n, c) => n + c.soldTotal, 0)
   const given = counts.reduce((n, c) => n + c.given, 0)
   const lost = counts.reduce((n, c) => n + c.lost, 0)
-  const shouldBe = expectedTotal(counts.map(c => ({ qty: c.soldTotal, price: c.price })))
-  const stallMoney = tappedBy.cash + tappedBy.upi + tappedBy.card
-
-  // What we expect handed in: the stall's money, with any extra (items sold but not tapped) as cash.
-  const suggested: Paid = { ...tappedBy, cash: tappedBy.cash + Math.max(0, shouldBe - stallMoney) }
+  // Sold but never tapped at the stall.
+  const untapped = counts.flatMap(c => {
+    const l = lines.find(x => x.variantId === c.variantId)!
+    return c.soldTotal > l.sold ? [{ name: `${l.itemName} · ${l.label}`, qty: c.soldTotal - l.sold, price: c.price }] : []
+  })
+  const { expected: shouldBe, suggested } = closeoutMoney(tappedBy, untapped)
+  const discounts = stallSales.reduce((n, s) => n + Math.max(0, expectedTotal(s.items) - s.amount), 0)
   const paid: Paid = paidText
     ? { cash: Number(paidText.cash || 0), upi: Number(paidText.upi || 0), card: Number(paidText.card || 0) }
     : suggested
@@ -156,12 +158,9 @@ export function CloseKitSteps({ kitId, lines, stallSales, tappedBy, onClose, onC
             <p className="text-lg font-bold text-gray-900">Does the money match?</p>
             <p className="text-sm text-gray-500">{soldTotal} sold should bring in</p>
             <p className="mt-2 text-3xl font-bold tabular-nums text-gray-900">{money(shouldBe)}</p>
+            {discounts > 0 && <p className="mt-1 text-xs text-gray-500">After {money(discounts)} in discounts given at the stall.</p>}
           </div>
-          <SalesTable kitId={kitId} sales={stallSales} untapped={counts.flatMap(c => {
-            const extra = c.soldTotal - (lines.find(l => l.variantId === c.variantId)?.sold ?? 0)
-            const l = lines.find(x => x.variantId === c.variantId)!
-            return extra > 0 ? [{ name: `${l.itemName} · ${l.label}`, qty: extra, price: c.price }] : []
-          })} />
+          <SalesTable kitId={kitId} sales={stallSales} untapped={untapped} />
           {!moneyDiffers ? (
             <>
               <ul className="divide-y divide-brand-100 rounded-xl border border-brand-100 text-sm">

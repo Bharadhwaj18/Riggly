@@ -16,6 +16,8 @@ export default async function NewOrderPage() {
       items={merch.items.filter(i => !i.archived_at)}
       variants={merch.variants.filter(v => !v.archived_at)}
       moves={merch.moves}
+      kits={merch.kits}
+      kitLines={merch.kitLines}
       members={profiles.map(p => ({ id: p.id, name: p.id === user?.id ? 'You' : (p.display_name?.trim() || 'Member'), crew: crewIds.includes(p.id) }))}
       userId={user?.id ?? ''}
       workspaceId={ctx.current.workspace.id}

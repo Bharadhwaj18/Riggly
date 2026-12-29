@@ -14,8 +14,9 @@ import { useToast } from '@/components/ui/Toaster'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { cn } from '@/lib/utils'
 import { formatDateDMY } from '@/lib/dates'
-import { isUpcoming, todayISO } from '@/lib/shows'
-import { isLowStock, outInKits, statsByVariant, statsFor, sumStats, variantPrice, type MerchBatch, type MerchItem, type MerchKitLine, type MerchMove, type MerchVariant } from '@/lib/merch'
+import { todayISO } from '@/lib/shows'
+import { isLowStock, nextMerchShow, outInKits, statsByVariant, statsFor, sumStats, variantPrice, type MerchBatch, type MerchItem, type MerchKitLine, type MerchMove, type MerchVariant } from '@/lib/merch'
+import { buildMerchReport } from '@/lib/merch-report'
 import { buildMerchTimeline, type TimelineStatus } from '@/lib/merch-timeline'
 import { deleteMerchItem, setMerchItemArchived, setMerchVariantArchived } from '@/actions/merch'
 import { AdjustModal, ItemModal, RestockModal, VariantModal, type ShowOption } from './MerchForms'
@@ -84,9 +85,12 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
     money: Number(k.cash_in ?? 0) + Number(k.upi_in ?? 0) + Number(k.card_in ?? 0),
   }))
 
+  // Units sold and money actually taken, all time: the same totals as the report, so discounts and postage count.
+  const allTime = useMemo(() => buildMerchReport({ items, variants, moves, sales, kits, period: {} }).totals, [items, variants, moves, sales, kits])
+
   // The next show and how its merch stands: no kit yet, packed, or already sold.
   const today = todayISO()
-  const nextShow = [...shows].filter(s => isUpcoming(s.show_date, today)).sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? ''))[0] ?? null
+  const nextShow = nextMerchShow(shows, kits, today)
   const nextKit = nextShow ? kits.find(k => k.show?.id === nextShow.id) ?? null : null
 
   const shownItems = showArchived ? archivedItems : activeItems
@@ -121,15 +125,15 @@ export function MerchView({ items, variants, moves, batches, shows, sales, kits,
         />
       ) : (
         <>
-          {nextShow && <NextShowCard show={nextShow} kit={nextKit} canApprove={canApprove} leadName={nextKit ? nameOf(nextKit.lead_id) : null} />}
+          {nextShow && <NextShowCard show={nextShow} today={today} kit={nextKit} canApprove={canApprove} leadName={nextKit?.lead_id ? nameOf(nextKit.lead_id) : null} />}
 
           <PendingApprovals sales={sales.filter(s => !s.kit_id)} moves={moves} members={members} accounts={accounts} canApprove={canApprove} userId={userId} closedKits={closedKits} proofsBySale={proofsBySale} />
 
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Tile label="In stock" value={`${totals.stock}`} sub={`worth ${money(totals.stockValue)} at cost`} />
             <Tile label="Sizes to restock" value={`${totals.empty + totals.low}`} sub={totals.empty ? `${totals.empty} empty, ${totals.low} low` : totals.low ? `${totals.low} running low` : 'all fine'} warn={totals.empty + totals.low > 0} />
-            <Tile label="Sold" value={`${totals.sold}`} sub="units, all time" />
-            <Tile label="Takings" value={money(totals.revenue)} sub="all time" />
+            <Tile label="Sold" value={`${allTime.sold}`} sub="units, all time" />
+            <Tile label="Takings" value={money(allTime.taken)} sub="all time" />
           </div>
 
           <SegmentedTabs className="mb-4" value={tab} onChange={setTab} tabs={[{ value: 'stock', label: 'Stock' }, { value: 'shows', label: 'Shows' }, ...(canApprove ? [{ value: 'orders' as const, label: toShip ? `Orders (${toShip})` : 'Orders' }] : []), { value: 'activity', label: 'History' }]} />
@@ -227,7 +231,7 @@ function MoreMenu({ items }: { items: MenuEntry[] }) {
 
 // ---- Next show ----------------------------------------------------------------------------------------------------
 
-function NextShowCard({ show, kit, canApprove, leadName }: { show: ShowOption; kit: KitWithShow | null; canApprove: boolean; leadName: string | null }) {
+function NextShowCard({ show, today, kit, canApprove, leadName }: { show: ShowOption; today: string; kit: KitWithShow | null; canApprove: boolean; leadName: string | null }) {
   const when = show.show_date ? formatDateDMY(show.show_date) : 'Date not set'
   const state = !kit
     ? { text: 'No merch packed yet.', action: canApprove ? <Button size="sm" asChild><Link href={`/merch/kits/new?show=${show.id}`}><Package className="h-4 w-4" />Pack a kit</Link></Button> : null }
@@ -239,7 +243,7 @@ function NextShowCard({ show, kit, canApprove, leadName }: { show: ShowOption; k
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-hero p-4 text-hero-fg">
       <CalendarDays className="h-5 w-5 shrink-0 text-sidebar-accent" />
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-sidebar-accent">Next show</p>
+        <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-sidebar-accent">{show.show_date === today ? 'Today’s show' : show.show_date && show.show_date < today ? 'Last night’s show' : 'Next show'}</p>
         <p className="truncate font-bold">{show.title}<span className="font-normal opacity-80"> · {when}{show.venue ? ` · ${show.venue}` : ''}</span></p>
         <p className="text-sm opacity-80">{state.text}</p>
       </div>
