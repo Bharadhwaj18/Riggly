@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronDown, Minus, Plus } from 'lucide-react'
+import { ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
@@ -63,6 +63,8 @@ function SellForm({ items, members, userId, workspaceId, onDone }: SellFormData 
   const [busy, setBusy] = useState<'save' | 'another' | null>(null)
 
   const free = kind === 'giveaway'
+  // With more than one item, each gets its own numbered card.
+  const many = lines.length > 1
   const { full, amount: suggested } = sellTotals(items, lines, kind)
   const amount = typed ?? (suggested ? String(suggested) : '')
   const paid = Number(amount) || 0
@@ -73,7 +75,10 @@ function SellForm({ items, members, userId, workspaceId, onDone }: SellFormData 
   const setLine = (at: number, line: SellLine) => { setLines(ls => ls.map((l, i) => (i === at ? line : l))); setTyped(null) }
   const oneLess = (at: number) => {
     const line = lines[at]
-    if (line.qty > 1) { setLine(at, { ...line, qty: line.qty - 1 }); return }
+    if (line.qty > 1) setLine(at, { ...line, qty: line.qty - 1 })
+    else removeLine(at)
+  }
+  const removeLine = (at: number) => {
     setLines(ls => (ls.length > 1 ? ls.filter((_, i) => i !== at) : [emptyLine()]))
     setTyped(null)
   }
@@ -123,11 +128,21 @@ function SellForm({ items, members, userId, workspaceId, onDone }: SellFormData 
 
       <div>
         <p className={labelCls}>{free ? 'What did you give away?' : 'What did they buy?'}</p>
-        <ul className="space-y-2">
+        <ol className={many ? 'space-y-3' : undefined}>
           {lines.map((line, i) => {
+            const lineTotal = sellTotals(items, [line], kind).amount
             const sizes = items.find(x => x.id === line.itemId)?.sizes ?? []
             return (
-              <li key={i} className={cn('space-y-2', lines.length > 1 && 'rounded-xl border border-brand-200 p-2')}>
+              <li key={i} className={cn(many && 'rounded-2xl border border-brand-300')}>
+                {many && (
+                  <div className="flex items-center gap-2.5 rounded-t-2xl border-b border-brand-200 bg-brand-100 py-1 pl-3 pr-1">
+                    <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-400 px-1.5 text-xs font-bold tabular-nums text-white">{i + 1}</span>
+                    <span className="flex-1 text-sm font-bold text-gray-900">Item {i + 1}</span>
+                    {!!lineTotal && <span className="text-sm font-bold tabular-nums text-gray-900">{money(lineTotal)}</span>}
+                    <button type="button" aria-label={`Remove item ${i + 1}`} onClick={() => removeLine(i)} className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 hover:bg-brand-200 hover:text-gray-900"><X className="h-4 w-4" /></button>
+                  </div>
+                )}
+                <div className={cn('space-y-2', many && 'p-3')}>
                 <Select aria-label={`Item ${i + 1}`} value={line.itemId} onChange={e => setLine(i, pickItem(items, e.target.value))} className={inputCls}>
                   <option value="" disabled>Pick an item</option>
                   {items.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -149,17 +164,18 @@ function SellForm({ items, members, userId, workspaceId, onDone }: SellFormData 
                     </div>
                   </div>
                 )}
+                </div>
               </li>
             )
           })}
-        </ul>
+        </ol>
         {short.length > 0 && (
           <p role="status" className="mt-1.5 text-xs font-semibold text-amber-600">
             {short.map(s => `${s.name} ${s.label}: ${s.short} more than you have at home`).join('. ')}. Anything packed for a show isn’t counted. You can still save.
           </p>
         )}
         {lines.every(l => l.itemId) && (
-          <button type="button" onClick={() => setLines(ls => [...ls, emptyLine()])} className="mt-1 inline-flex min-h-10 items-center gap-1 text-sm font-bold text-brand-600 hover:underline"><Plus className="h-4 w-4" />Add another item</button>
+          <button type="button" onClick={() => setLines(ls => [...ls, emptyLine()])} className={cn('inline-flex min-h-10 items-center gap-1 text-sm font-bold text-brand-600', many ? 'mt-3 w-full justify-center rounded-2xl border-2 border-dashed border-brand-200 hover:border-brand-300 hover:bg-brand-50' : 'mt-1 hover:underline')}><Plus className="h-4 w-4" />Add another item</button>
         )}
       </div>
 
