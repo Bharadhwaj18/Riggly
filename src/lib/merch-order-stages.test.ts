@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { backStep, canMove, indiaDay, needsSending, nextStep } from './merch-order-stages'
+import { backStep, canMove, indiaDay, needsSending, nextStep, onBoard } from './merch-order-stages'
 
 const o = (status: string, shipped_at: string | null = null) => ({ status, shipped_at, packed_at: null })
 
@@ -26,6 +26,12 @@ it('only allows real stages', () => {
 })
 it('counts pending and packed as still to send', () => {
   expect(['paid', 'packed', 'shipped', 'delivered', 'cancelled'].filter(status => needsSending({ status }))).toEqual(['paid', 'packed'])
+})
+it('keeps a delivered ticket until the end of that day in India, and the rest until they’re delivered', () => {
+  const delivered = { status: 'delivered', delivered_at: '2026-01-01T19:00:00Z' } // 00:30 on the 2nd in India
+  expect(onBoard(delivered, '2026-01-02')).toBe(true)
+  expect(onBoard(delivered, '2026-01-03')).toBe(false)
+  expect(['paid', 'packed', 'shipped', 'cancelled'].map(status => onBoard({ status }, '2030-01-01'))).toEqual([true, true, true, false])
 })
 it('uses the day in India', () => {
   expect(indiaDay('2026-01-01T20:00:00Z')).toBe('2026-01-02')

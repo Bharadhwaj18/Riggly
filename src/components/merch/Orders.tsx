@@ -14,7 +14,7 @@ import { orderRef, shippingLabel } from '@/lib/copy'
 import { cn } from '@/lib/utils'
 import type { AllOrderRow } from '@/lib/merch-all-orders'
 import { deleteOrderNote } from '@/lib/merch-orders'
-import { backStep, nextStep, ORDER_STAGES, STAGE_LABELS, type OrderStage, type Step } from '@/lib/merch-order-stages'
+import { backStep, indiaDay, nextStep, onBoard, ORDER_STAGES, STAGE_LABELS, stagesOn, type OrderStage, type Step } from '@/lib/merch-order-stages'
 import { deleteMerchOrder, moveMerchOrder } from '@/actions/merch-orders'
 import { AllOrders } from './AllOrders'
 import { CancelModal, EditModal, PayModal, ShipModal } from './OrderModals'
@@ -22,9 +22,6 @@ import { isUnpaid, linesOf, originOf, OrderSheet, type Order, type OrderActions 
 import type { Person } from './MerchSales'
 
 export type { Order } from './OrderSheet'
-
-/** How many delivered orders stay on the board. The rest are in All orders. */
-const DELIVERED_SHOWN = 5
 
 type Doing = { what: 'ship' | 'cancel' | 'pay' | 'edit'; id: string }
 
@@ -43,7 +40,7 @@ export function Orders({ orders, rows, canAct, members, userId, workspaceId, ban
 }) {
   const toast = useToast()
   const router = useRouter()
-  const [view, setView] = useState<'tickets' | 'all'>('tickets')
+  const [view, setView] = useState<'tickets' | 'all' | 'delivered'>('tickets')
   const [openId, setOpenId] = useState<string | null>(null)
   const [doing, setDoing] = useState<Doing | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -88,13 +85,13 @@ export function Orders({ orders, rows, canAct, members, userId, workspaceId, ban
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Chip active={view === 'tickets'} onClick={() => setView('tickets')}>Tickets</Chip>
-        <Chip active={view === 'all'} onClick={() => setView('all')}>All orders ({rows.length})</Chip>
+        <Chip active={view !== 'tickets'} onClick={() => setView('all')}>All orders ({rows.length})</Chip>
         {canAct && <Button size="sm" className="ml-auto" asChild><Link href="/merch/orders/new"><Plus className="h-4 w-4" />Add an order</Link></Button>}
       </div>
 
       {view === 'tickets'
-        ? <Board orders={orders} canAct={canAct} actions={actions} onOpen={setOpenId} onSeeAll={() => setView('all')} />
-        : <AllOrders rows={rows} canAct={canAct} members={members} bandName={bandName} userId={userId} myName={myName} onOpenOrder={setOpenId} />}
+        ? <Board orders={orders} canAct={canAct} actions={actions} onOpen={setOpenId} onSeeDelivered={() => setView('delivered')} />
+        : <AllOrders key={view} startStage={view === 'delivered' ? 'delivered' : ''} rows={rows} canAct={canAct} members={members} bandName={bandName} userId={userId} myName={myName} onOpenOrder={setOpenId} />}
 
       {/* Stepping into a form hides the order; it's there again, up to date, when the form closes. */}
       {open && !doing && <OrderSheet order={open} canAct={canAct} actions={actions} proofs={open.sale_id ? proofsBySale[open.sale_id] ?? [] : []} onClose={() => setOpenId(null)} />}
@@ -106,38 +103,45 @@ export function Orders({ orders, rows, canAct, members, userId, workspaceId, ban
   )
 }
 
-function Board({ orders, canAct, actions, onOpen, onSeeAll }: { orders: Order[]; canAct: boolean; actions: OrderActions; onOpen: (id: string) => void; onSeeAll: () => void }) {
+function Board({ orders, canAct, actions, onOpen, onSeeDelivered }: { orders: Order[]; canAct: boolean; actions: OrderActions; onOpen: (id: string) => void; onSeeDelivered: () => void }) {
   // Phones show one stage at a time.
   const [stage, setStage] = useState<OrderStage>('paid')
+  const today = indiaDay(new Date().toISOString())
   const byStage = useMemo(() => Object.fromEntries(ORDER_STAGES.map(s => {
-    const list = orders.filter(o => o.status === s)
-    // Oldest first while there's something to do, so nobody waits longest. Delivered shows the latest.
+    const list = orders.filter(o => o.status === s && onBoard(o, today))
+    // Oldest first while there's something to do, so nobody waits longest. Delivered shows today’s, latest first.
     if (s === 'delivered') list.sort((a, b) => (b.delivered_at ?? '').localeCompare(a.delivered_at ?? ''))
     else list.sort((a, b) => a.created_at.localeCompare(b.created_at))
     return [s, list]
-  })) as Record<OrderStage, Order[]>, [orders])
+  })) as Record<OrderStage, Order[]>, [orders, today])
+  const older = orders.filter(o => o.status === 'delivered').length - byStage.delivered.length
 
-  if (!orders.some(o => o.status !== 'cancelled')) {
+  if (!orders.some(o => onBoard(o, today)) && !older) {
     return <p className="py-8 text-center text-sm text-gray-500">No tickets right now. Every sale on the band website shows up here by itself, and so do orders you add.</p>
   }
 
   return (
     <>
+      {orders.length > 0 && !stagesOn(orders[0]) && (
+        <p className="flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Packed and Delivered aren’t switched on yet, so orders go straight to Shipped and stop there. They start working once the order stages SQL has been run on the database.</span>
+        </p>
+      )}
       <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden" role="group" aria-label="Stage">
         {ORDER_STAGES.map(s => <Chip key={s} active={stage === s} onClick={() => setStage(s)}>{STAGE_LABELS[s]} ({byStage[s].length})</Chip>)}
       </div>
       <div className="grid gap-3 lg:grid-cols-4">
         {ORDER_STAGES.map(s => {
           const list = byStage[s]
-          const shown = s === 'delivered' ? list.slice(0, DELIVERED_SHOWN) : list
           return (
             <section key={s} aria-label={STAGE_LABELS[s]} className={cn('min-w-0 rounded-2xl bg-brand-100 p-2.5 lg:block', stage !== s && 'hidden')}>
               <h3 className="flex justify-between px-1 pb-2 text-sm font-bold text-gray-900">{STAGE_LABELS[s]}<span className="tabular-nums text-gray-500">{list.length}</span></h3>
               <ul className="space-y-2">
-                {shown.map(o => <Ticket key={o.id} order={o} canAct={canAct} actions={actions} onOpen={() => onOpen(o.id)} />)}
+                {list.map(o => <Ticket key={o.id} order={o} canAct={canAct} actions={actions} onOpen={() => onOpen(o.id)} />)}
               </ul>
-              {list.length === 0 && <p className="px-1 pb-2 text-xs text-gray-500">Nothing here.</p>}
-              {list.length > shown.length && <button type="button" onClick={onSeeAll} className="mt-2 w-full rounded-lg py-2 text-xs font-bold text-brand-600 hover:underline">See the other {list.length - shown.length} in All orders</button>}
+              {list.length === 0 && <p className="px-1 pb-2 text-xs text-gray-500">{s === 'delivered' ? 'Nothing delivered today.' : 'Nothing here.'}</p>}
+              {s === 'delivered' && older > 0 && <button type="button" onClick={onSeeDelivered} className="mt-2 w-full rounded-lg py-2 text-xs font-bold text-brand-600 hover:underline">See {older} delivered earlier</button>}
               {(s === 'paid' || s === 'packed') && list.length > 1 && <div className="mt-2"><CopyButton value={list.map(shippingLabel).join('\n\n')} label={`Copy ${list.length} addresses`} /></div>}
             </section>
           )

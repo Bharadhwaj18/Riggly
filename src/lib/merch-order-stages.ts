@@ -37,6 +37,12 @@ export function backStep(o: Staged): OrderStage | null {
 /** What a stage change can be, so a made-up one never reaches the database. */
 export const canMove = (from: string, to: string): boolean => isStage(from) && isStage(to) && from !== to
 
+/** Whether an order has a ticket on the board: until it's delivered, and then to the end of that day in India. */
+export function onBoard(o: { status: string; delivered_at?: string | null }, today: string): boolean {
+  if (o.status !== 'delivered') return isStage(o.status)
+  return !!o.delivered_at && indiaDay(o.delivered_at) >= today
+}
+
 /** The day something happened in India, as YYYY-MM-DD. */
 export function indiaDay(iso: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))

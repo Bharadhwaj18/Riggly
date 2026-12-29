@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { buildXlsx } from '@/lib/xlsx'
 import {
   allOrdersSheets, allOrdersTotals, filterAllOrders, itemsText, KIND_LABELS, lineText, MONEY_LABELS, NO_FILTER, ROW_STAGES, sheetForPasting,
-  type AllOrderRow, type AllOrdersFilter, type OrderKind,
+  type AllOrderRow, type AllOrdersFilter, type OrderKind, type RowStage,
 } from '@/lib/merch-all-orders'
 import { updateMerchGiveaway, updateMerchSaleDetails } from '@/actions/merch-orders'
 import type { Person } from './MerchSales'
@@ -37,9 +37,9 @@ const KIND_TONES: Record<OrderKind, string> = {
 const KindTag = ({ kind }: { kind: OrderKind }) => <span className={cn('inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold', KIND_TONES[kind])}>{KIND_LABELS[kind]}</span>
 
 /** Every order and sale in one table: search, filter, open a row to edit it, and take a copy to a spreadsheet. */
-export function AllOrders({ rows, canAct, members, bandName, userId, myName, onOpenOrder }: { rows: AllOrderRow[]; canAct: boolean; members: Person[]; bandName: string; userId: string; myName: string; onOpenOrder: (id: string) => void }) {
+export function AllOrders({ rows, canAct, members, bandName, userId, myName, startStage, onOpenOrder }: { rows: AllOrderRow[]; canAct: boolean; members: Person[]; bandName: string; userId: string; myName: string; startStage: RowStage | ''; onOpenOrder: (id: string) => void }) {
   const { money } = useMoney()
-  const [filter, setFilter] = useState<AllOrdersFilter>(NO_FILTER)
+  const [filter, setFilter] = useState<AllOrdersFilter>({ ...NO_FILTER, stage: startStage })
   const [more, setMore] = useState(false)
   const [count, setCount] = useState(PAGE)
   const [exporting, setExporting] = useState(false)
