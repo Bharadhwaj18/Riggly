@@ -48,6 +48,9 @@ function optionsFrom(children: ReactNode): Option[] {
   return out
 }
 
+/** Makes a dropdown look like the app's text boxes, for forms. */
+export const SELECT_BOX = 'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm'
+
 interface Place { top: number; left: number; width: number; up: boolean; absolute: boolean }
 
 const MENU_MAX = 288 // max-h-72

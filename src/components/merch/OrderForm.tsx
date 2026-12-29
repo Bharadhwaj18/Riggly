@@ -12,7 +12,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { useToast } from '@/components/ui/Toaster'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { cn } from '@/lib/utils'
-import { expectedTotal, statsByVariant, statsFor, variantPrice, type MerchItem, type MerchMove, type MerchVariant } from '@/lib/merch'
+import { atHome, expectedTotal, outInKits, statsByVariant, variantPrice, type MerchItem, type MerchKit, type MerchKitLine, type MerchMove, type MerchVariant } from '@/lib/merch'
 import { EMPTY_CUSTOMER, orderProblem, type OrderMethod, type OrderPayment } from '@/lib/merch-orders'
 import { addOfflineOrder } from '@/actions/merch-orders'
 import { CustomerFields } from './CustomerFields'
@@ -22,10 +22,13 @@ import type { Person } from './MerchSales'
 import { uploadProofs, type PickedProof } from './UpiProof'
 
 /** An order taken offline that needs shipping: what they're getting, where it goes, and whether it's paid. */
-export function OrderForm({ items, variants, moves, members, userId, workspaceId }: {
+export function OrderForm({ items, variants, moves, kits, kitLines, members, userId, workspaceId }: {
   items: MerchItem[]
   variants: MerchVariant[]
   moves: MerchMove[]
+  /** What's packed for shows isn't here to ship. */
+  kits: MerchKit[]
+  kitLines: MerchKitLine[]
   members: Person[]
   userId: string
   workspaceId: string
@@ -44,11 +47,12 @@ export function OrderForm({ items, variants, moves, members, userId, workspaceId
   const [busy, setBusy] = useState(false)
 
   const stats = useMemo(() => statsByVariant(moves), [moves])
+  const out = useMemo(() => outInKits(kits, kitLines, moves), [kits, kitLines, moves])
   const priceOf = (v: MerchVariant) => variantPrice(items.find(i => i.id === v.item_id) ?? { price: 0 }, v)
   const lines = Object.entries(cart).filter(([, q]) => q > 0).map(([variantId, qty]) => ({ variantId, qty }))
   const listed = expectedTotal(lines.map(l => ({ qty: l.qty, price: priceOf(variants.find(v => v.id === l.variantId)!) })))
   const total = payment === 'giveaway' ? 0 : amount === null ? listed : Number(amount || 0)
-  const short = lines.some(l => l.qty > statsFor(stats, l.variantId).stock)
+  const short = lines.some(l => l.qty > atHome(stats, out, l.variantId))
   const add = (id: string, d: number) => setCart(c => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }))
   const sellable = items.filter(i => variants.some(v => v.item_id === i.id))
 
@@ -83,7 +87,7 @@ export function OrderForm({ items, variants, moves, members, userId, workspaceId
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {variants.filter(v => v.item_id === item.id).map(v => {
                       const n = cart[v.id] ?? 0
-                      const left = statsFor(stats, v.id).stock - n
+                      const left = atHome(stats, out, v.id) - n
                       return (
                         <div key={v.id} className="relative">
                           <button type="button" onClick={() => add(v.id, 1)} aria-label={`Add ${item.name} ${v.label}, ${left} left`}
@@ -103,7 +107,7 @@ export function OrderForm({ items, variants, moves, members, userId, workspaceId
                 </div>
               ))}
             </div>
-            {short && <p className="mt-2 text-xs font-semibold text-amber-600">There isn’t enough in stock for this. You can still add it and ship after a restock.</p>}
+            {short && <p className="mt-2 text-xs font-semibold text-amber-600">There isn’t enough at home for this. You can still add it, and ship after a restock or once a show’s kit is back.</p>}
           </section>
 
           <section>

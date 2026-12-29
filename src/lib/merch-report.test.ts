@@ -101,3 +101,14 @@ describe('approved amounts', () => {
     expect(r.byShow[0]).toMatchObject({ taken: 3500, pending: 0 })
   })
 })
+
+describe('all-time totals (the boxes at the top of Merch)', () => {
+  it('count what was paid, not list prices, and leave nothing out', () => {
+    const { totals } = buildMerchReport({
+      items, variants, kits: [], period: {},
+      moves: [move('teeL', -1, 'sale', { unit_price: 800 }), move('stk1', -1, 'sale', { unit_price: 500, date: '2025-01-01' })],
+      sales: [sale({ id: 'a', card_amount: 700 }), sale({ id: 'b', cash_amount: 560, date: '2025-01-01', status: 'approved' })], // 100 off; 60 postage on top
+    })
+    expect(totals).toMatchObject({ sold: 2, taken: 1260 })
+  })
+})

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase/service'
 import { rejectUnlessStore, storeConfig } from '@/lib/store-api'
+import { formatMoney } from '@/lib/finance/settings'
+import { notifyNewOrder } from '@/lib/merch-alerts'
 
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 
@@ -52,6 +54,16 @@ export async function POST(request: NextRequest) {
     },
   })
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  const saved = data as { order_id: string; created: boolean }
+  if (saved.created) {
+    await notifyNewOrder(workspaceId, {
+      id: saved.order_id,
+      customer: text(body?.customer?.name, 200),
+      // The website charges in rupees.
+      total: formatMoney(Math.round(total * 100) / 100, 'INR'),
+      items: cleanLines.map(l => `${l.item ?? 'Item'}${l.label ? ` ${l.label}` : ''} ×${l.qty}`).join(', '),
+    })
+  }
   revalidatePath('/merch')
   return NextResponse.json(data)
 }

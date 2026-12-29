@@ -1,7 +1,7 @@
 'use client'
 
 import { Label } from '@/components/ui/Label'
-import { Select } from '@/components/ui/Select'
+import { Select, SELECT_BOX } from '@/components/ui/Select'
 import { Chip } from '@/components/ui/Chip'
 import type { OrderMethod } from '@/lib/merch-orders'
 import type { Person } from './MerchSales'
@@ -27,7 +27,7 @@ export function OrderPaymentFields({ method, setMethod, heldBy, setHeldBy, membe
       {method === 'upi' && <UpiProofPicker proofs={proofs} onChange={setProofs} />}
       <div className="space-y-1.5">
         <Label htmlFor="order-held">Money with</Label>
-        <Select id="order-held" value={heldBy} onChange={e => setHeldBy(e.target.value)}>
+        <Select className={SELECT_BOX} id="order-held" value={heldBy} onChange={e => setHeldBy(e.target.value)}>
           {members.filter(m => !m.crew).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
         </Select>
       </div>

@@ -86,6 +86,6 @@ export function deleteOrderNote(o: DeletableOrder): string {
   const does = o.status === 'cancelled'
     ? o.refund_in_finance ? 'Its money stays in Finance, so take the refund off there if you haven’t yet.' : 'Its stock is already back.'
     : o.payment === 'paid' ? 'Its stock goes back and any money approved for it comes out of Finance. The customer isn’t told.'
-      : `Its stock goes back${o.status === 'shipped' ? ', even though it was shipped' : ''}. The customer isn’t told.`
+      : `Its stock goes back${o.status === 'shipped' || o.status === 'delivered' ? ', even though it was shipped' : ''}. The customer isn’t told.`
   return `${does} This can’t be undone.`
 }

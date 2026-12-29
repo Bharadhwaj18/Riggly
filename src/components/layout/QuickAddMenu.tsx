@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CalendarDays, CalendarPlus, CheckSquare, ListMusic, Plus, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CalendarPlus, CheckSquare, ListMusic, Plus, ShoppingBag, Wallet, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toaster'
@@ -10,11 +10,13 @@ import { AddTransactionModal } from '@/components/finance/AddTransactionModal'
 import { FinanceExtrasProvider, useMoney } from '@/components/finance/FinanceSettingsContext'
 import { QuickTaskModal } from '@/components/tasks/QuickTaskModal'
 import { QuickEventModal } from '@/components/calendar/QuickEventModal'
+import { SellModal, type SellFormData } from '@/components/merch/SellModal'
+import { loadSellData } from '@/actions/merch-sell'
 import { loadQuickAddData, type QuickAddData } from '@/actions/finance-quickadd'
 import { QUICK_ADD_EVENT } from '@/lib/finance/quick-add-event'
 
 /** What this person can add here (edit access to the section). */
-export interface QuickAddAllowed { shows: boolean; setlists: boolean; finance: boolean; calendar: boolean; tasks: boolean }
+export interface QuickAddAllowed { shows: boolean; setlists: boolean; finance: boolean; calendar: boolean; tasks: boolean; merch: boolean }
 
 // What the last open loaded, per workspace: reopening shows the forms at once and refreshes behind them.
 const cache = new Map<string, QuickAddData>()
@@ -24,7 +26,7 @@ let inflight: Promise<QuickAddData | { error: string }> | null = null
 interface Item { key: string; label: string; icon: LucideIcon; href?: string; onPick?: () => void }
 
 /**
- * The round "+" on phones: a list of the things you can add from anywhere (a show, a setlist, a transaction, a
+ * The round "+" on phones: a list of the things you can add from anywhere (a show, a setlist, a transaction, a merch sale, a
  * calendar event, a task). Only what you're allowed to add is listed.
  */
 export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
@@ -34,6 +36,8 @@ export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
   const [money, setMoney] = useState(false)
   const [task, setTask] = useState(false)
   const [event, setEvent] = useState(false)
+  const [selling, setSelling] = useState(false)
+  const [sellData, setSellData] = useState<SellFormData | null>(null)
   const [loaded, setLoaded] = useState<QuickAddData | null>(null)
 
   // Data belongs to one workspace; after a switch, only that workspace's own copy counts.
@@ -62,6 +66,18 @@ export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
     })
   }
 
+  // Loaded fresh every time, since the form shows what's left of each size.
+  const openSale = () => {
+    setMenuOpen(false)
+    setSellData(null)
+    setSelling(true)
+    void loadSellData()
+      .catch((): { error: string } => ({ error: 'Couldn’t load the form. Check your connection and try again.' }))
+      .then(res => {
+        if ('error' in res) { toast(res.error, 'error'); setSelling(false) } else setSellData(res)
+      })
+  }
+
   const openMoney = () => openWithData(setMoney)
 
   // Other buttons on a page (like Today's "Log money") open the money form directly.
@@ -74,6 +90,7 @@ export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
     allowed.shows && { key: 'show', label: 'Add show', icon: CalendarDays, href: '/shows/new' },
     allowed.setlists && { key: 'setlist', label: 'Add setlist', icon: ListMusic, href: '/setlists/new' },
     allowed.finance && { key: 'money', label: 'Add transaction', icon: Wallet, onPick: openMoney },
+    allowed.merch && { key: 'sale', label: 'Log merch sale', icon: ShoppingBag, onPick: openSale },
     allowed.calendar && { key: 'event', label: 'Add calendar event', icon: CalendarPlus, onPick: () => { setMenuOpen(false); setEvent(true); void load() } },
     allowed.tasks && { key: 'task', label: 'Add task', icon: CheckSquare, onPick: () => openWithData(setTask) },
   ].filter(Boolean) as Item[]
@@ -126,8 +143,8 @@ export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
         </div>
       </div>
 
-      {(money || task) && !data && (
-        <Modal open onOpenChange={v => { if (!v) { setMoney(false); setTask(false) } }} title="Opening…" className="max-w-[480px] rounded-2xl">
+      {(((money || task) && !data) || (selling && !sellData)) && (
+        <Modal open onOpenChange={v => { if (!v) { setMoney(false); setTask(false); setSelling(false) } }} title="Opening…" className="max-w-[480px] rounded-2xl">
           <p role="status" className="py-10 text-center text-sm font-semibold text-gray-500">Opening…</p>
         </Modal>
       )}
@@ -136,6 +153,7 @@ export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
           <AddTransactionModal open={money} onOpenChange={setMoney} members={data.members} shows={data.shows} budgets={data.budgets} />
         </FinanceExtrasProvider>
       )}
+      {sellData && <SellModal open={selling} onOpenChange={setSelling} {...sellData} />}
       {data && allowed.tasks && <QuickTaskModal boards={data.boards} members={data.members} open={task} onOpenChange={setTask} />}
       {allowed.calendar && <QuickEventModal open={event} onOpenChange={setEvent} members={data?.members ?? []} />}
     </>

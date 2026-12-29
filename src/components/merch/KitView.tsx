@@ -15,7 +15,7 @@ import { useToast } from '@/components/ui/Toaster'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
 import { cn } from '@/lib/utils'
 import { formatDateDMY } from '@/lib/dates'
-import { KIT_STATUS_LABELS, expectedTotal, kitLeft, saleTakings, type KitStatus, type MerchKit, type MerchSale, type PaymentMethod } from '@/lib/merch'
+import { KIT_STATUS_LABELS, closeoutMoney, expectedTotal, kitLeft, saleTakings, type KitStatus, type MerchKit, type MerchSale, type PaymentMethod } from '@/lib/merch'
 import { approveMerchKit, closeMerchKit, deleteMerchKit, recordKitSale, reopenMerchKit, setMerchKitCrew, undoKitSale } from '@/actions/merch-kits'
 import { CrewPicker, type CrewPerson } from './CrewPicker'
 import { CloseKitSteps, type SaleItem } from './CloseKitSteps'
@@ -93,7 +93,13 @@ export function KitView({ kit, show, lines, sales, saleItems, people, userId, ca
   const soldUnits = lines.reduce((n, l) => n + l.sold, 0)
   const tapped = sales.filter(s => s.mode === 'stall')
   const handedIn = Number(kit.cash_in ?? 0) + Number(kit.upi_in ?? 0) + Number(kit.card_in ?? 0)
-  const shouldBe = expectedTotal(lines.map(l => ({ qty: l.sold, price: l.price })))
+  const tappedBy = {
+    cash: tapped.reduce((n, s) => n + Number(s.cash_amount), 0),
+    upi: tapped.reduce((n, s) => n + Number(s.upi_amount), 0),
+    card: tapped.reduce((n, s) => n + Number(s.card_amount), 0),
+  }
+  // What the stall took, plus anything counted as sold at close: the same sum the close-out steps showed.
+  const shouldBe = closeoutMoney(tappedBy, sales.filter(s => s.mode !== 'stall').flatMap(s => saleItems[s.id] ?? [])).expected
 
   return (
     <div className="max-w-2xl pb-10">
@@ -187,7 +193,7 @@ export function KitView({ kit, show, lines, sales, saleItems, people, userId, ca
             {[Number(kit.cash_in) && `${money(Number(kit.cash_in))} cash`, Number(kit.upi_in) && `${money(Number(kit.upi_in))} UPI`, Number(kit.card_in) && `${money(Number(kit.card_in))} card`].filter(Boolean).join(' · ') || 'Nothing taken'}
           </p>
           <p className={cn('mt-1 text-sm', handedIn === shouldBe ? 'text-gray-600' : 'font-semibold text-amber-600')}>
-            {soldUnits} sold at show prices comes to {money(shouldBe)}
+            {soldUnits} sold should bring in {money(shouldBe)}
             {handedIn !== shouldBe && ` (${handedIn < shouldBe ? 'short' : 'over'} by ${money(Math.abs(shouldBe - handedIn))})`}
           </p>
           {kit.close_notes && <p className="mt-2 text-sm text-gray-600">“{kit.close_notes}”</p>}
@@ -239,7 +245,7 @@ export function KitView({ kit, show, lines, sales, saleItems, people, userId, ca
               method: Number(s.upi_amount) ? 'upi' : Number(s.card_amount) ? 'card' : 'cash',
               amount: saleTakings(s),
             }))}
-            tappedBy={{ cash: tapped.reduce((n, s) => n + Number(s.cash_amount), 0), upi: tapped.reduce((n, s) => n + Number(s.upi_amount), 0), card: tapped.reduce((n, s) => n + Number(s.card_amount), 0) }}
+            tappedBy={tappedBy}
             onCancel={() => setClosing(false)}
             onClose={async (counts, paid, notes) => {
               const ok = await run(() => closeMerchKit(kit.id, counts, paid, notes), 'Kit closed. It’s waiting for approval.')

@@ -6,8 +6,8 @@ import { getWorkspaceContext, isMerchApprover, merchScopeOf } from '@/lib/worksp
 import { MerchView } from '@/components/merch/MerchView'
 import { CrewHome } from '@/components/merch/Kits'
 
-export default async function MerchPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const { tab } = await searchParams
+export default async function MerchPage({ searchParams }: { searchParams: Promise<{ tab?: string; sell?: string }> }) {
+  const { tab, sell } = await searchParams
   const ctx = await getWorkspaceContext()
   if (!ctx) notFound()
   const scope = merchScopeOf(ctx.current)
@@ -35,9 +35,12 @@ export default async function MerchPage({ searchParams }: { searchParams: Promis
       canApprove={isMerchApprover(ctx.current)}
       userId={user?.id ?? ''}
       workspaceId={ctx.current.workspace.id}
+      bandName={ctx.current.workspace.name}
+      myName={profiles.find(p => p.id === user?.id)?.display_name?.trim() || 'Member'}
       proofsBySale={merch.proofsBySale}
       onlineOrders={merch.onlineOrders}
       startOnOrders={tab === 'orders'}
+      startSelling={sell === '1'}
     />
   )
 }

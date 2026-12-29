@@ -1,359 +1,186 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Mail, MapPin, Pencil, Phone, Plus, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
-import { CopyButton, CopyText } from '@/components/ui/Copy'
-import { Input } from '@/components/ui/Input'
-import { Label } from '@/components/ui/Label'
-import { Modal } from '@/components/ui/Modal'
-import { Select } from '@/components/ui/Select'
-import { Textarea } from '@/components/ui/Textarea'
-import { StatusPill, type PillTone } from '@/components/ui/StatusPill'
+import { CopyButton } from '@/components/ui/Copy'
+import { StatusPill } from '@/components/ui/StatusPill'
 import { useToast } from '@/components/ui/Toaster'
 import { useMoney } from '@/components/finance/FinanceSettingsContext'
-import { formatDateDMY } from '@/lib/dates'
-import { orderDetails, orderRef, phoneForCopy, shippingLabel } from '@/lib/copy'
-import { CARRIERS, carrierFrom, customerProblem, deleteOrderBlocked, deleteOrderNote, emailNote, EMPTY_CUSTOMER, trackingHint, type EmailOutcome, type OrderMethod } from '@/lib/merch-orders'
-import { cancelOnlineOrder, shipOnlineOrder } from '@/actions/merch-online'
-import { cancelOfflineOrder, deleteMerchOrder, markOfflineOrderPaid, shipOfflineOrder, updateOfflineOrder } from '@/actions/merch-orders'
-import { ReasonButton } from '@/components/ui/ReasonButton'
-import { CustomerFields } from './CustomerFields'
-import { OrderPaymentFields } from './OrderPayment'
+import { orderRef, shippingLabel } from '@/lib/copy'
+import { cn } from '@/lib/utils'
+import type { AllOrderRow } from '@/lib/merch-all-orders'
+import { deleteOrderNote } from '@/lib/merch-orders'
+import { backStep, indiaDay, nextStep, onBoard, ORDER_STAGES, STAGE_LABELS, stagesOn, type OrderStage, type Step } from '@/lib/merch-order-stages'
+import { deleteMerchOrder, moveMerchOrder } from '@/actions/merch-orders'
+import { AllOrders } from './AllOrders'
+import { CancelModal, EditModal, PayModal, ShipModal } from './OrderModals'
+import { isUnpaid, linesOf, originOf, OrderSheet, type Order, type OrderActions } from './OrderSheet'
 import type { Person } from './MerchSales'
-import { proofMissing, UpiProofLink, uploadProofs, type PickedProof } from './UpiProof'
-import type { Database } from '@/types/database'
 
-export type Order = Database['public']['Tables']['merch_online_orders']['Row']
-type Line = { variant_id: string; item: string | null; label: string | null; qty: number; price: number | null }
-type Filter = 'paid' | 'unpaid' | 'shipped' | 'cancelled' | 'all'
+export type { Order } from './OrderSheet'
 
-const STATUS: Record<string, { tone: PillTone; label: string }> = {
-  paid: { tone: 'amber', label: 'To ship' },
-  shipped: { tone: 'green', label: 'Shipped' },
-  cancelled: { tone: 'gray', label: 'Cancelled' },
-}
+type Doing = { what: 'ship' | 'cancel' | 'pay' | 'edit'; id: string }
 
-const linesOf = (o: Order): Line[] => (Array.isArray(o.lines) ? (o.lines as unknown as Line[]) : [])
-const dayOf = (iso: string) => formatDateDMY(iso.slice(0, 10))
-
-const isOffline = (o: Order) => o.source === 'offline'
-const isUnpaid = (o: Order) => o.payment === 'unpaid' && o.status !== 'cancelled'
-const subtitleOf = (o: Order) => `${o.customer_name} · #${orderRef(o.website_order_id)}`
-
-/** Where an order came from and how its money stands. */
-function originOf(o: Order): string {
-  if (!isOffline(o)) return `website · paid ${o.paid_at ? dayOf(o.paid_at) : ''}`
-  if (o.payment === 'giveaway') return `giveaway · ${dayOf(o.created_at)}`
-  return `offline · ${o.payment === 'paid' && o.paid_at ? `paid ${dayOf(o.paid_at)}` : `added ${dayOf(o.created_at)}`}`
-}
-
-/** Every order to ship, from the band website or taken offline: who gets what, where it goes, and shipping, cancelling or deleting it. */
-export function Orders({ orders, canAct, members, userId, workspaceId, proofsBySale }: {
+/** Orders to pack and send as tickets that move through four stages, and the record of everything ever sold. */
+export function Orders({ orders, rows, canAct, members, userId, workspaceId, bandName, myName, proofsBySale }: {
   orders: Order[]
+  /** Every order and sale, for the All orders list. */
+  rows: AllOrderRow[]
   canAct: boolean
   members: Person[]
   userId: string
   workspaceId: string
+  bandName: string
+  myName: string
   proofsBySale: Record<string, string[]>
 }) {
-  const { money } = useMoney()
   const toast = useToast()
   const router = useRouter()
-  const [deleting, setDeleting] = useState<string | null>(null)
-  const toShip = orders.filter(o => o.status === 'paid').length
-  const unpaid = orders.filter(isUnpaid).length
-  const [filter, setFilter] = useState<Filter>(toShip ? 'paid' : 'all')
-  const [shipping, setShipping] = useState<Order | null>(null)
-  const [cancelling, setCancelling] = useState<Order | null>(null)
-  const [paying, setPaying] = useState<Order | null>(null)
-  const [editing, setEditing] = useState<Order | null>(null)
-  const shown = filter === 'all' ? orders : filter === 'unpaid' ? orders.filter(isUnpaid) : orders.filter(o => o.status === filter)
-  const addButton = canAct && <Button size="sm" asChild><Link href="/merch/orders/new"><Plus className="h-4 w-4" />Add an order</Link></Button>
+  const [view, setView] = useState<'tickets' | 'all' | 'delivered'>('tickets')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [doing, setDoing] = useState<Doing | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
 
-  async function remove(o: Order) {
-    if (!window.confirm(`Delete ${o.customer_name}’s order? ${deleteOrderNote(o)}`)) return
-    setDeleting(o.id)
-    const res = await deleteMerchOrder(o.id)
-    setDeleting(null)
+  // Looked up each time, so an open order shows its new stage as soon as it moves.
+  const find = (id: string | null | undefined) => orders.find(o => o.id === id) ?? null
+  const open = find(openId)
+  const target = find(doing?.id)
+
+  async function move(o: Order, to: OrderStage, undo = false) {
+    setBusy(o.id)
+    const res = await moveMerchOrder(o.id, o.status, to)
+    setBusy(null)
     if (res.error) { toast(res.error, 'error'); return }
-    toast(res.moneyRemoved ? 'Order deleted. Its money was taken out of Finance.' : 'Order deleted', 'success')
+    toast(`${o.customer_name}’s order ${undo ? 'moved back to' : 'is now'} ${STAGE_LABELS[to].toLowerCase()}.${undo && o.status === 'shipped' ? ' The customer’s email can’t be unsent.' : ''}`, 'success')
     router.refresh()
   }
 
-  if (orders.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-3 py-6 text-center">
-        <p className="text-sm text-gray-500">No orders yet. Add the ones people ask you for, and any from the band website show up here too.</p>
-        {addButton}
-      </div>
-    )
+  async function remove(o: Order) {
+    if (!window.confirm(`Delete ${o.customer_name}’s order? ${deleteOrderNote(o)}`)) return
+    setBusy(o.id)
+    const res = await deleteMerchOrder(o.id)
+    setBusy(null)
+    if (res.error) { toast(res.error, 'error'); return }
+    toast(res.moneyRemoved ? 'Order deleted. Its money was taken out of Finance.' : 'Order deleted', 'success')
+    setOpenId(null)
+    router.refresh()
   }
 
+  const actions: OrderActions = {
+    busy,
+    next: (o: Order, step: Step) => { if (step.ship) setDoing({ what: 'ship', id: o.id }); else void move(o, step.to) },
+    back: o => { const to = backStep(o); if (to) void move(o, to, true) },
+    pay: o => setDoing({ what: 'pay', id: o.id }),
+    edit: o => setDoing({ what: 'edit', id: o.id }),
+    cancel: o => setDoing({ what: 'cancel', id: o.id }),
+    remove: o => void remove(o),
+  }
+  const done = () => setDoing(null)
+
   return (
-    <div className="space-y-3">
-      {addButton}
-      <div className="flex flex-wrap gap-2">
-        <Chip active={filter === 'paid'} onClick={() => setFilter('paid')}>To ship ({toShip})</Chip>
-        {(unpaid > 0 || filter === 'unpaid') && <Chip active={filter === 'unpaid'} onClick={() => setFilter('unpaid')}>Not paid ({unpaid})</Chip>}
-        <Chip active={filter === 'shipped'} onClick={() => setFilter('shipped')}>Shipped</Chip>
-        <Chip active={filter === 'cancelled'} onClick={() => setFilter('cancelled')}>Cancelled</Chip>
-        <Chip active={filter === 'all'} onClick={() => setFilter('all')}>All ({orders.length})</Chip>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip active={view === 'tickets'} onClick={() => setView('tickets')}>Tickets</Chip>
+        <Chip active={view !== 'tickets'} onClick={() => setView('all')}>All orders ({rows.length})</Chip>
+        {canAct && <Button size="sm" className="ml-auto" asChild><Link href="/merch/orders/new"><Plus className="h-4 w-4" />Add an order</Link></Button>}
       </div>
-      {filter === 'paid' && shown.length > 1 && (
-        <CopyButton value={shown.map(shippingLabel).join('\n\n')} label={`Copy all ${shown.length} addresses`} />
-      )}
-      {shown.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Nothing here.</p>}
-      <ul className="space-y-3">
-        {shown.map(o => {
-          const pill = STATUS[o.status] ?? STATUS.paid
-          return (
-            <li key={o.id} className="rounded-2xl border border-brand-200 bg-white p-4 shadow-sm">
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <CopyText value={o.customer_name} what="Name" className="font-semibold text-gray-900" />
-                  <p className="text-xs text-gray-500"><CopyText value={orderRef(o.website_order_id)} what="Order number">#{orderRef(o.website_order_id)}</CopyText> · {originOf(o)}</p>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="text-sm font-bold tabular-nums text-gray-900">{o.payment === 'giveaway' ? 'Free' : money(Number(o.total))}</span>
-                  <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
-                  {isUnpaid(o) && <StatusPill tone="red">Not paid</StatusPill>}
-                </div>
-              </div>
 
-              <ul className="mt-2 space-y-0.5 text-sm text-gray-800">
-                {linesOf(o).map((l, i) => (
-                  <li key={i} className="flex gap-2">
-                    <span className="min-w-0 flex-1 break-words">{l.item ?? 'Item'}{l.label ? ` · ${l.label}` : ''}</span>
-                    <span className="shrink-0 tabular-nums text-gray-500">× {l.qty}</span>
-                  </li>
-                ))}
-              </ul>
+      {view === 'tickets'
+        ? <Board orders={orders} canAct={canAct} actions={actions} onOpen={setOpenId} onSeeDelivered={() => setView('delivered')} />
+        : <AllOrders key={view} startStage={view === 'delivered' ? 'delivered' : ''} rows={rows} canAct={canAct} members={members} bandName={bandName} userId={userId} myName={myName} onOpenOrder={setOpenId} />}
 
-              <div className="mt-3 space-y-1 text-xs text-gray-600">
-                {(o.address || o.city || o.state || o.pincode) && (
-                  <div className="flex gap-2.5">
-                    <MapPin className="mt-1.5 h-3.5 w-3.5 shrink-0" />
-                    <div className="flex min-w-0 flex-1 flex-wrap gap-x-3">
-                      {o.address && <span className="w-full"><CopyText value={o.address} what="Address" /></span>}
-                      {o.city && <CopyText value={o.city} what="City" />}
-                      {o.state && <CopyText value={o.state} what="State" />}
-                      {o.pincode && <CopyText value={o.pincode} what="Pincode" />}
-                    </div>
-                  </div>
-                )}
-                {o.phone && (
-                  <div className="flex items-center gap-2.5">
-                    <Phone className="h-3.5 w-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1"><CopyText value={phoneForCopy(o.phone)} what="Phone number">{o.phone}</CopyText></span>
-                    <a className="shrink-0 px-1 py-1 font-bold text-brand-600 hover:underline" href={`tel:${o.phone}`}>Call</a>
-                  </div>
-                )}
-                {o.email && (
-                  <div className="flex items-center gap-2.5">
-                    <Mail className="h-3.5 w-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1"><CopyText value={o.email} what="Email" /></span>
-                    <a className="shrink-0 px-1 py-1 font-bold text-brand-600 hover:underline" href={`mailto:${o.email}`}>Email</a>
-                  </div>
-                )}
-                {o.payment_ref && <CopyText value={o.payment_ref} what="Payment reference">PhonePe payment {o.payment_ref}</CopyText>}
-                {o.sale_id && isOffline(o) && <UpiProofLink paths={proofsBySale[o.sale_id] ?? []} />}
-                {o.status === 'shipped' && (
-                  <div className="flex items-center gap-2.5">
-                    <Truck className="h-3.5 w-3.5 shrink-0" />
-                    <span className="min-w-0">Shipped {o.shipped_at ? dayOf(o.shipped_at) : ''}{o.tracking_number && <> · <CopyText value={o.tracking_number} what="Tracking number">tracking {o.tracking_number}</CopyText></>}</span>
-                  </div>
-                )}
-                {o.status === 'cancelled' && <p className="flex gap-1.5"><XCircle className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">Cancelled {o.cancelled_at ? dayOf(o.cancelled_at) : ''}{o.cancel_reason ? ` · ${o.cancel_reason}` : ''}</span></p>}
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                <CopyButton value={shippingLabel(o)} label="Copy for shipping" />
-                <CopyButton value={orderDetails(o, linesOf(o))} label="Copy all" />
-              </div>
-
-              {o.stock_short && o.status !== 'cancelled' && (
-                <p className="mt-3 flex gap-1.5 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-800">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{isOffline(o) ? 'There wasn’t enough of this in stock when the order was added. Check the box before shipping.' : 'Riggly didn’t have enough of this left when it was paid for. Check the box before shipping, or cancel and refund.'}</span>
-                </p>
-              )}
-              {o.refund_in_finance && (
-                <p className="mt-3 flex gap-1.5 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-800">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>The money for this order was already approved. Take the refund off in Finance once it’s paid back.</span>
-                </p>
-              )}
-
-              {canAct && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {o.status === 'paid' && <Button size="sm" onClick={() => setShipping(o)}><Truck className="h-4 w-4" />Mark shipped</Button>}
-                  {isUnpaid(o) && <Button size="sm" variant={o.status === 'paid' ? 'secondary' : 'primary'} onClick={() => setPaying(o)}>Mark paid</Button>}
-                  {isOffline(o) && o.status === 'paid' && <Button size="sm" variant="secondary" onClick={() => setEditing(o)}><Pencil className="h-4 w-4" />Edit details</Button>}
-                  {o.status !== 'cancelled' && <Button size="sm" variant="secondary" onClick={() => setCancelling(o)}>Cancel order</Button>}
-                  <ReasonButton size="sm" variant="ghost" className="ml-auto text-red-700" aria-label="Delete order" title="Delete order" blocked={deleteOrderBlocked(o)} loading={deleting === o.id} onClick={() => remove(o)}><Trash2 className="h-4 w-4" />{o.status === 'cancelled' && 'Delete'}</ReasonButton>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-
-      <ShipModal order={shipping} onClose={() => setShipping(null)} />
-      <CancelModal order={cancelling} onClose={() => setCancelling(null)} />
-      {paying && <PayModal key={paying.id} order={paying} members={members} userId={userId} workspaceId={workspaceId} onClose={() => setPaying(null)} />}
-      {editing && <EditModal key={editing.id} order={editing} onClose={() => setEditing(null)} />}
+      {/* Stepping into a form hides the order; it's there again, up to date, when the form closes. */}
+      {open && !doing && <OrderSheet order={open} canAct={canAct} actions={actions} proofs={open.sale_id ? proofsBySale[open.sale_id] ?? [] : []} onClose={() => setOpenId(null)} />}
+      <ShipModal order={doing?.what === 'ship' ? target : null} onClose={done} />
+      <CancelModal order={doing?.what === 'cancel' ? target : null} onClose={done} />
+      {doing?.what === 'pay' && target && <PayModal key={target.id} order={target} members={members} userId={userId} workspaceId={workspaceId} onClose={done} />}
+      {doing?.what === 'edit' && target && <EditModal key={target.id} order={target} onClose={done} />}
     </div>
   )
 }
 
-function ShipModal({ order, onClose }: { order: Order | null; onClose: () => void }) {
-  const toast = useToast()
-  const router = useRouter()
-  const [tracking, setTracking] = useState('')
-  const [carrier, setCarrier] = useState<string>(CARRIERS[0])
-  const [pending, setPending] = useState(false)
+function Board({ orders, canAct, actions, onOpen, onSeeDelivered }: { orders: Order[]; canAct: boolean; actions: OrderActions; onOpen: (id: string) => void; onSeeDelivered: () => void }) {
+  // Phones show one stage at a time.
+  const [stage, setStage] = useState<OrderStage>('paid')
+  const today = indiaDay(new Date().toISOString())
+  const byStage = useMemo(() => Object.fromEntries(ORDER_STAGES.map(s => {
+    const list = orders.filter(o => o.status === s && onBoard(o, today))
+    // Oldest first while there's something to do, so nobody waits longest. Delivered shows today’s, latest first.
+    if (s === 'delivered') list.sort((a, b) => (b.delivered_at ?? '').localeCompare(a.delivered_at ?? ''))
+    else list.sort((a, b) => a.created_at.localeCompare(b.created_at))
+    return [s, list]
+  })) as Record<OrderStage, Order[]>, [orders, today])
+  const older = orders.filter(o => o.status === 'delivered').length - byStage.delivered.length
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!order) return
-    const offline = isOffline(order)
-    if (!offline && !tracking.trim()) { toast('Add the tracking number.', 'info'); return }
-    setPending(true)
-    const res: { error?: string; email?: EmailOutcome; refundInFinance?: boolean } = offline ? await shipOfflineOrder(order.id, tracking, carrier) : await shipOnlineOrder(order.id, tracking, carrier)
-    setPending(false)
-    if (res.error) { toast(res.error, 'error'); return }
-    toast(`Marked shipped. ${offline ? emailNote(res.email) : 'The customer has been emailed the tracking number.'}`, 'success')
-    setTracking('')
-    onClose()
-    router.refresh()
+  if (!orders.some(o => onBoard(o, today)) && !older) {
+    return <p className="py-8 text-center text-sm text-gray-500">No tickets right now. Every sale on the band website shows up here by itself, and so do orders you add.</p>
   }
 
   return (
-    <Modal open={!!order} onOpenChange={open => { if (!open) onClose() }} title="Mark shipped" description={order ? subtitleOf(order) : undefined} className="max-w-[440px] rounded-2xl">
-      <form onSubmit={submit} className="space-y-4">
-        <div>
-          <Label htmlFor="ship-carrier">Shipped with</Label>
-          <Select id="ship-carrier" value={carrier} onChange={e => setCarrier(e.target.value)}>
-            {CARRIERS.map(name => <option key={name} value={name}>{name}</option>)}
-          </Select>
-        </div>
-        <div>
-          <Label htmlFor="ship-tracking">{carrierFrom(carrier)} tracking number{order && isOffline(order) ? ' (optional)' : ''}</Label>
-          <Input id="ship-tracking" value={tracking} onChange={e => setTracking(e.target.value)} placeholder={trackingHint(carrierFrom(carrier))} autoFocus />
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Back</Button>
-          <Button type="submit" loading={pending}>Mark shipped</Button>
-        </div>
-      </form>
-    </Modal>
+    <>
+      {orders.length > 0 && !stagesOn(orders[0]) && (
+        <p className="flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Packed and Delivered aren’t switched on yet, so orders go straight to Shipped and stop there. They start working once the order stages SQL has been run on the database.</span>
+        </p>
+      )}
+      <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden" role="group" aria-label="Stage">
+        {ORDER_STAGES.map(s => <Chip key={s} active={stage === s} onClick={() => setStage(s)}>{STAGE_LABELS[s]} ({byStage[s].length})</Chip>)}
+      </div>
+      <div className="grid gap-3 lg:grid-cols-4">
+        {ORDER_STAGES.map(s => {
+          const list = byStage[s]
+          return (
+            <section key={s} aria-label={STAGE_LABELS[s]} className={cn('min-w-0 rounded-2xl bg-brand-100 p-2.5 lg:block', stage !== s && 'hidden')}>
+              <h3 className="flex justify-between px-1 pb-2 text-sm font-bold text-gray-900">{STAGE_LABELS[s]}<span className="tabular-nums text-gray-500">{list.length}</span></h3>
+              <ul className="space-y-2">
+                {list.map(o => <Ticket key={o.id} order={o} canAct={canAct} actions={actions} onOpen={() => onOpen(o.id)} />)}
+              </ul>
+              {list.length === 0 && <p className="px-1 pb-2 text-xs text-gray-500">{s === 'delivered' ? 'Nothing delivered today.' : 'Nothing here.'}</p>}
+              {s === 'delivered' && older > 0 && <button type="button" onClick={onSeeDelivered} className="mt-2 w-full rounded-lg py-2 text-xs font-bold text-brand-600 hover:underline">See {older} delivered earlier</button>}
+              {(s === 'paid' || s === 'packed') && list.length > 1 && <div className="mt-2"><CopyButton value={list.map(shippingLabel).join('\n\n')} label={`Copy ${list.length} addresses`} /></div>}
+            </section>
+          )
+        })}
+      </div>
+    </>
   )
 }
 
-function CancelModal({ order, onClose }: { order: Order | null; onClose: () => void }) {
-  const toast = useToast()
-  const router = useRouter()
-  const [reason, setReason] = useState('')
-  const [pending, setPending] = useState(false)
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!order) return
-    if (!reason.trim()) { toast('Say why it’s being cancelled. The customer sees this.', 'info'); return }
-    setPending(true)
-    const res: { error?: string; email?: EmailOutcome; refundInFinance?: boolean } = isOffline(order) ? await cancelOfflineOrder(order.id, reason) : await cancelOnlineOrder(order.id, reason)
-    setPending(false)
-    if (res.error) { toast(res.error, 'error'); return }
-    toast(res.refundInFinance
-      ? 'Cancelled and stock put back. The money was already approved, so take the refund off in Finance.'
-      : `Cancelled and stock put back. ${isOffline(order) ? emailNote(res.email) : 'The customer has been emailed.'}`, 'success')
-    setReason('')
-    onClose()
-    router.refresh()
-  }
-
-  return (
-    <Modal open={!!order} onOpenChange={open => { if (!open) onClose() }} title="Cancel this order?" description={order ? subtitleOf(order) : undefined} className="max-w-[440px] rounded-2xl">
-      <form onSubmit={submit} className="space-y-4">
-        <p className="text-sm text-gray-600">{!order || !isOffline(order) ? 'The stock goes back and the customer gets an email. Refund the money from the PhonePe dashboard yourself: Riggly and the website don’t send refunds.' : order.payment === 'paid' ? 'The stock goes back. Give the customer their money back yourself: Riggly doesn’t send refunds.' : 'The stock goes back.'}</p>
-        <div>
-          <Label htmlFor="cancel-reason">Why (the customer sees this)</Label>
-          <Textarea id="cancel-reason" value={reason} onChange={e => setReason(e.target.value)} rows={3} placeholder="e.g. That size sold out at a show." />
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Keep it</Button>
-          <Button type="submit" loading={pending}>Cancel order</Button>
-        </div>
-      </form>
-    </Modal>
-  )
-}
-
-function PayModal({ order, members, userId, workspaceId, onClose }: { order: Order; members: Person[]; userId: string; workspaceId: string; onClose: () => void }) {
-  const toast = useToast()
-  const router = useRouter()
+function Ticket({ order: o, canAct, actions, onOpen }: { order: Order; canAct: boolean; actions: OrderActions; onOpen: () => void }) {
   const { money } = useMoney()
-  const [method, setMethod] = useState<OrderMethod>('cash')
-  const [heldBy, setHeldBy] = useState(userId)
-  const [proofs, setProofs] = useState<PickedProof[]>([])
-  const [pending, setPending] = useState(false)
-
-  async function submit() {
-    setPending(true)
-    const up = method === 'upi' ? await uploadProofs(workspaceId, userId, proofs) : { paths: [] as string[] }
-    const res = up.error ? { error: up.error } : await markOfflineOrderPaid(order.id, method, heldBy, up.paths)
-    setPending(false)
-    if (res.error) { toast(res.error, 'error'); return }
-    toast('Marked paid. The money is waiting for approval.', 'success')
-    onClose()
-    router.refresh()
-  }
-
+  const step = nextStep(o)
+  // A delivered ticket stays small: moving it back is inside the order.
+  const back = o.status === 'delivered' ? null : backStep(o)
   return (
-    <Modal open onOpenChange={open => { if (!open) onClose() }} title={`${money(Number(order.total))} paid`} description={subtitleOf(order)} className="max-w-[440px] rounded-2xl">
-      <div className="space-y-4">
-        <OrderPaymentFields method={method} setMethod={setMethod} heldBy={heldBy} setHeldBy={setHeldBy} members={members} proofs={proofs} setProofs={setProofs} />
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Back</Button>
-          <ReasonButton onClick={submit} loading={pending} blocked={method === 'upi' ? proofMissing(Number(order.total), proofs) : null}>Mark paid</ReasonButton>
+    <li className="rounded-xl border border-brand-200 bg-white p-3 shadow-sm">
+      <button type="button" onClick={onOpen} className="block w-full rounded text-left">
+        <span className="flex items-start justify-between gap-2">
+          <span className="min-w-0 break-words text-sm font-semibold text-gray-900">{o.customer_name}</span>
+          <span className="shrink-0 text-sm font-bold tabular-nums text-gray-900">{o.payment === 'giveaway' ? 'Free' : money(Number(o.total))}</span>
+        </span>
+        <span className="mt-0.5 block break-words text-xs text-gray-500">#{orderRef(o.website_order_id)} · {originOf(o)}{o.city ? ` · ${o.city}` : ''}</span>
+        <span className="mt-2 block space-y-0.5 text-sm text-gray-800">
+          {linesOf(o).map((l, i) => <span key={i} className="block break-words">{l.qty} × {l.item ?? 'Item'}{l.label && l.label !== 'One size' ? ` ${l.label}` : ''}</span>)}
+        </span>
+        {(isUnpaid(o) || o.stock_short) && (
+          <span className="mt-2 flex flex-wrap gap-1">
+            {isUnpaid(o) && <StatusPill tone="red">Not paid</StatusPill>}
+            {o.stock_short && o.status === 'paid' && <StatusPill tone="amber"><AlertTriangle className="mr-1 h-3 w-3" />Check stock</StatusPill>}
+          </span>
+        )}
+        <span className="mt-2 block text-xs font-bold text-brand-600">Address and details</span>
+      </button>
+      {canAct && (step || back) && (
+        <div className="mt-2 flex gap-1.5">
+          {back && <Button size="sm" variant="secondary" className="px-2" aria-label={`Move ${o.customer_name}’s order back to ${STAGE_LABELS[back].toLowerCase()}`} title={`Back to ${STAGE_LABELS[back].toLowerCase()}`} disabled={actions.busy === o.id} onClick={() => actions.back(o)}><ArrowLeft className="h-4 w-4" /></Button>}
+          {step && <Button size="sm" className="min-w-0 flex-1 px-2" loading={actions.busy === o.id} onClick={() => actions.next(o, step)}>{step.label}</Button>}
         </div>
-      </div>
-    </Modal>
-  )
-}
-
-function EditModal({ order, onClose }: { order: Order; onClose: () => void }) {
-  const toast = useToast()
-  const router = useRouter()
-  const [customer, setCustomer] = useState({
-    ...EMPTY_CUSTOMER, name: order.customer_name, phone: order.phone ?? '', email: order.email ?? '',
-    address: order.address ?? '', city: order.city ?? '', state: order.state ?? '', pincode: order.pincode ?? '',
-  })
-  const [pending, setPending] = useState(false)
-
-  async function submit() {
-    setPending(true)
-    const res = await updateOfflineOrder(order.id, customer)
-    setPending(false)
-    if (res.error) { toast(res.error, 'error'); return }
-    toast('Details saved', 'success')
-    onClose()
-    router.refresh()
-  }
-
-  return (
-    <Modal open onOpenChange={open => { if (!open) onClose() }} title="Edit details" description={`#${orderRef(order.website_order_id)}. To change the items, cancel it and add it again.`} className="max-w-[520px] rounded-2xl">
-      <div className="space-y-4">
-        <CustomerFields value={customer} onChange={setCustomer} />
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Back</Button>
-          <ReasonButton onClick={submit} loading={pending} blocked={customerProblem(customer)}>Save</ReasonButton>
-        </div>
-      </div>
-    </Modal>
+      )}
+    </li>
   )
 }

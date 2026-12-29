@@ -17,7 +17,7 @@ vi.mock('@/lib/supabase/service', () => ({
   },
 }))
 
-import { notifyLowStock } from './merch-alerts'
+import { notifyLowStock, notifyNewOrder } from './merch-alerts'
 
 beforeEach(() => {
   Object.assign(world, {
@@ -51,4 +51,17 @@ it('stays quiet when it was already low, when stock came in, or for an archived 
 it('never makes the sale fail', async () => {
   world.broken = true
   await expect(sold(2)).resolves.toBeUndefined()
+})
+
+it('tells the people who pack about a website order once each, without contact details', async () => {
+  await notifyNewOrder('band', { id: 'o1', customer: 'Asha Test', total: '₹800', items: 'Tee M ×1' })
+  expect(world.sent.map(n => [n.recipient_id, n.title, n.body, n.dedupe_key])).toEqual([
+    ['owner', 'New website order: ₹800', 'Asha Test · Tee M ×1', 'merch_order:o1:owner'],
+    ['merch', 'New website order: ₹800', 'Asha Test · Tee M ×1', 'merch_order:o1:merch'],
+  ])
+  expect(world.pushed).toEqual(['owner', 'merch'])
+})
+it('never makes a website order fail', async () => {
+  world.broken = true
+  await expect(notifyNewOrder('band', { id: 'o1', customer: null, total: '₹800', items: '' })).resolves.toBeUndefined()
 })
