@@ -68,6 +68,7 @@ function SellForm({ items, members, userId, workspaceId, onDone }: SellFormData 
   const { full, amount: suggested } = sellTotals(items, lines, kind)
   const amount = typed ?? (suggested ? String(suggested) : '')
   const paid = Number(amount) || 0
+  const count = lines.reduce((n, l) => n + (l.itemId ? l.qty : 0), 0)
   const problem = sellProblem(lines, kind, amount) ?? (!free && method === 'upi' ? proofMissing(paid, proofs) : null) ?? (date ? null : 'Pick a date.')
   const short = sellShort(items, lines)
 
@@ -232,9 +233,19 @@ function SellForm({ items, members, userId, workspaceId, onDone }: SellFormData 
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-brand-100 pt-4">
+      {/* Always in view, so the total can be seen changing however many items there are. */}
+      <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 rounded-b-2xl border-t border-brand-200 bg-white px-5 pb-5 pt-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
+        <p aria-live="polite" className="mb-3 flex items-baseline justify-between gap-3">
+          <span className="text-sm font-bold text-gray-700">Total{count > 0 && <span className="font-normal text-gray-500"> · {count} item{count === 1 ? '' : 's'}</span>}</span>
+          <span className="flex items-baseline gap-2">
+            {(free || (amount !== '' && paid < full)) && full > 0 && <s className="text-sm tabular-nums text-gray-500">{money(full)}</s>}
+            <span className="font-display text-2xl font-bold tabular-nums text-gray-900">{free ? 'Free' : amount === '' && full > 0 ? '–' : money(paid)}</span>
+          </span>
+        </p>
+        <div className="grid grid-cols-2 gap-2">
         <Button type="button" variant="secondary" loading={busy === 'another'} disabled={!!busy} onClick={() => { if (problem) toast(problem, 'info'); else void save(true) }}>Save, add another</Button>
         <ReasonButton type="submit" loading={busy === 'save'} disabled={!!busy} blocked={problem}>{free ? 'Save giveaway' : paid > 0 ? `Save ${money(paid)}` : 'Save sale'}</ReasonButton>
+        </div>
       </div>
     </form>
   )

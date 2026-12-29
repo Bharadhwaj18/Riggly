@@ -46,7 +46,12 @@ describe('sellTotals', () => {
     expect(sellTotals(items, [line('tote', 'one'), line('tee', 'm')], 'family').amount).toBeNull()
     expect(sellTotals(items, [line('tee', 'm'), line('tote', 'one')], 'family').amount).toBeNull()
   })
-  it('ignores rows that are not finished', () => {
+  it('counts an item before its size is picked, when every size is the same price', () => {
+    const same: SellItem[] = [{ id: 'cap', name: 'Cap', sizes: [{ id: 's', label: 'S', price: 400, cost: 100, left: 1 }, { id: 'b', label: 'L', price: 400, cost: 100, left: 1 }] }]
+    expect(sellTotals(same, [line('cap', '', 2)], 'normal')).toEqual({ full: 800, amount: 800 })
+    expect(sellTotals(same, [line('cap', '', 2)], 'family').amount).toBe(200)
+  })
+  it('waits for the size when prices differ, and ignores empty rows', () => {
     expect(sellTotals(items, [line('tee', ''), emptyLine()], 'normal')).toEqual({ full: 0, amount: 0 })
   })
 })

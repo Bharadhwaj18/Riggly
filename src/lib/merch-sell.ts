@@ -41,7 +41,15 @@ export function sellItems({ items, variants, moves, kits, kitLines }: {
   })).filter(i => i.sizes.length > 0)
 }
 
-const sizeOf = (items: SellItem[], line: SellLine) => items.find(i => i.id === line.itemId)?.sizes.find(s => s.id === line.sizeId)
+/**
+ * A line's price or cost: its size's, or before a size is picked, the one every size shares, so the total moves as soon
+ * as an item is chosen. Undefined when it can't be known yet.
+ */
+function each<K extends 'price' | 'cost'>(items: SellItem[], line: SellLine, key: K): SellSize[K] | undefined {
+  const sizes = items.find(i => i.id === line.itemId)?.sizes ?? []
+  if (line.sizeId) return sizes.find(s => s.id === line.sizeId)?.[key]
+  return sizes.every(s => s[key] === sizes[0][key]) ? sizes[0]?.[key] : undefined
+}
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Picking an item: when it only comes in one size, that size is picked too. */
@@ -65,10 +73,9 @@ export function sellTotals(items: SellItem[], lines: SellLine[], kind: SellKind)
   let full = 0
   let cost: number | null = 0
   for (const l of lines) {
-    const s = sizeOf(items, l)
-    if (!s) continue
-    full += l.qty * s.price
-    cost = cost === null || s.cost === null ? null : cost + l.qty * s.cost
+    full += l.qty * (each(items, l, 'price') ?? 0)
+    const c = each(items, l, 'cost')
+    if (c !== undefined) cost = cost === null || c === null ? null : cost + l.qty * c
   }
   full = round2(full)
   return { full, amount: kind === 'giveaway' ? 0 : kind === 'family' ? (cost === null ? null : round2(cost)) : full }
