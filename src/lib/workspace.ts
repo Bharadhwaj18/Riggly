@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getCachedUser } from '@/lib/auth-cache'
 import { WORKSPACE_COOKIE, pickCurrentWorkspace, normalisePermissions } from '@/lib/workspace-shared'
 import type { WorkspaceContext, WorkspaceMembership } from '@/types/workspace'
+import { isDemoWorkspace } from '@/lib/demo'
 import { featuresFrom, hiddenSectionsOf, withFeatures, type SectionKey } from '@/lib/workspace-sections'
 import { accessUntilFrom, grantsFromRows, isAccessManager, isPastLastDay, liveGrants, scopesFrom } from '@/lib/access'
 import { SECTIONS } from '@/lib/workspace-sections'
@@ -126,10 +127,15 @@ export function navHiddenSections(membership: WorkspaceMembership): SectionKey[]
   return hiddenSectionsOf(membership.sections)
 }
 
+/** Can split shows and run budgets: a treasurer. In the demo band it's you, so you can try everything. */
+export function actsAsTreasurer(membership: WorkspaceMembership): boolean {
+  return hasPermission(membership, 'treasurer') || (membership.role === 'owner' && isDemoWorkspace(membership.workspace))
+}
+
 /** Treasurer in the currently selected workspace. */
 export async function isCurrentTreasurer(): Promise<boolean> {
   const ctx = await getWorkspaceContext()
-  return !!ctx && hasPermission(ctx.current, 'treasurer')
+  return !!ctx && actsAsTreasurer(ctx.current)
 }
 
 /** Permission check against a specific workspace's membership row (for rows that carry their own workspace_id). */

@@ -1,5 +1,6 @@
 'use client'
 
+import { signedInAs } from '@/lib/guest'
 import Link from 'next/link'
 import { clearOfflineData } from '@/lib/offline'
 import { useRouter } from 'next/navigation'
@@ -88,7 +89,7 @@ export function MoreMenu({ email, workspaces, currentWorkspaceId, hiddenSections
       </section>
 
       <section className="space-y-2">
-        <p className="truncate text-xs text-gray-500">Signed in as {email}</p>
+        <p className="truncate text-xs text-gray-500">Signed in as {signedInAs(email)}</p>
         <button
           type="button"
           onClick={signOut}

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { signedInAs } from '@/lib/guest'
 import { ChevronRight } from 'lucide-react'
 import { getSettingsContext, getSettingsMembers } from '@/lib/settings-data'
 import { settingsItems } from '@/lib/settings-sections'
@@ -29,7 +30,7 @@ export default async function SettingsPage() {
           <UserAvatar name={s.name} id={s.userId} avatarUrl={s.avatarUrl} size={56} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[17px] font-extrabold text-gray-900">{s.name || 'Add your name'}</span>
-            <span className="block truncate text-[13px] text-gray-500">{s.email}</span>
+            <span className="block truncate text-[13px] text-gray-500">{signedInAs(s.email)}</span>
             <span className="mt-0.5 block text-xs font-bold text-brand-600">Edit profile and photo</span>
           </span>
           <ChevronRight className="h-[18px] w-[18px] shrink-0 text-gray-400" />

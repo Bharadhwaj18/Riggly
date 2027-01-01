@@ -9,6 +9,10 @@ export const SIGN_UP_PATH = '/login?mode=signup'
 
 export const isGuest = (user: { is_anonymous?: boolean } | null | undefined): boolean => user?.is_anonymous === true
 
+/** Who's signed in, for showing on screen. A guest has no email (it arrives as an empty string). */
+export const signedInAs = (email: string | null | undefined): string => email?.trim() || 'Guest (no account)'
+export const signedInInitial = (email: string | null | undefined): string => signedInAs(email)[0].toUpperCase()
+
 /** Why this person can't upload, or null if they can. Checked before an upload so a guest isn't shown a database error. */
 export async function guestUploadProblem(supabase: Pick<SupabaseClient, 'auth'>): Promise<string | null> {
   const { data: { session } } = await supabase.auth.getSession()

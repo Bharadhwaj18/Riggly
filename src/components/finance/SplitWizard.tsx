@@ -27,6 +27,8 @@ interface Props {
   members: Member[]
   /** Same members, but with the current user's own display name instead of "You" — used for anything that becomes a permanent record other people read later (a saved transaction description, the downloadable report), never for on-screen labels. */
   realNames: Member[]
+  /** People not sharing in splits (Merch crew) who may still have paid for something: only for showing their name. */
+  otherNames?: Member[]
   txnsByShow: Record<string, FinanceTransaction[]>
   /** Payments still pending per show. What's still to be paid is set aside before sharing; whoever holds the cash keeps holding it. */
   pendingByShow: Record<string, PendingEntry[]>
@@ -63,7 +65,7 @@ function descriptionFor(payment: Payment, nameOf: (id: string) => string, showTi
     : `Paid ${nameOf(payment.to)}'s share — ${showTitles}`
 }
 
-export function SplitWizard({ shows, members, realNames, txnsByShow, pendingByShow, memberBalances, memberFundBalances, accounts }: Props) {
+export function SplitWizard({ shows, members, realNames, otherNames = [], txnsByShow, pendingByShow, memberBalances, memberFundBalances, accounts }: Props) {
   const { money: fmt, settings: moneySettings } = useMoney()
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => {
     if (shows.length !== 1) return new Set()
@@ -337,11 +339,11 @@ export function SplitWizard({ shows, members, realNames, txnsByShow, pendingBySh
     : 'Everyone owed money needs their full amount assigned to who pays them, under “Who gets what”.'
 
   const accountName = (id: string) => accounts.find(a => a.id === accountIdOf(id))?.name ?? 'Account'
-  const nameOf = (id: string) => accountIdOf(id) ? accountName(id) : members.find(m => m.id === id)?.name ?? 'Unknown'
+  const nameOf = (id: string) => accountIdOf(id) ? accountName(id) : [...members, ...otherNames].find(m => m.id === id)?.name ?? 'Unknown'
   // "You" only ever makes sense to whoever's looking at the screen right
   // now — a saved transaction description gets read by every band member,
   // forever, so it always uses the real display name instead.
-  const realNameOf = (id: string) => accountIdOf(id) ? accountName(id) : realNames.find(m => m.id === id)?.name ?? 'Unknown'
+  const realNameOf = (id: string) => accountIdOf(id) ? accountName(id) : [...realNames, ...otherNames].find(m => m.id === id)?.name ?? 'Unknown'
 
   const [isDownloading, setIsDownloading] = useState(false)
 

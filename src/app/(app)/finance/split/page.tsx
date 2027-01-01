@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireWorkspaceId } from '@/lib/workspace'
-import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceTotals, getCachedPendingEntries, getCachedUser } from '@/lib/data'
+import { getCachedAllProfiles, getCachedAllProfilesWithCrew, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceTotals, getCachedPendingEntries, getCachedUser } from '@/lib/data'
 import { activeAccounts } from '@/lib/finance/accounts'
 import { byId } from '@/lib/finance/ledger'
 import { allRows } from '@/lib/supabase/all-rows'
@@ -20,9 +20,10 @@ export default async function SplitPage() {
   const supabase = await createClient()
   const ws = await requireWorkspaceId()
 
-  const [{ data: { user } }, profiles, { data: unsplitShows }, totals, allAccounts, settings, pendingEntries] = await Promise.all([
+  const [{ data: { user } }, profiles, everyone, { data: unsplitShows }, totals, allAccounts, settings, pendingEntries] = await Promise.all([
     getCachedUser(),
     getCachedAllProfiles(),
+    getCachedAllProfilesWithCrew(),
     supabase.from('shows').select('*').eq('workspace_id', ws).is('split_at', null).order('show_date', { ascending: false }),
     getCachedFinanceTotals(),
     getCachedFinanceAccounts(),
@@ -49,6 +50,9 @@ export default async function SplitPage() {
   // downloadable report) should always show whose it actually is, not
   // "You" relative to whoever happened to confirm the split.
   const realNames = profiles.map(p => ({ id: p.id, name: p.display_name ?? 'Member' }))
+
+  // People who don't share in a split but may have paid for something (Merch crew), so they show by name.
+  const otherNames = everyone.filter(p => !profiles.some(m => m.id === p.id)).map(p => ({ id: p.id, name: p.id === user?.id ? 'You' : (p.display_name ?? 'Member') }))
 
   // Only the entries of the shows that can be split.
   const showIds = shows.map(s => s.id)
@@ -83,6 +87,7 @@ export default async function SplitPage() {
       <SplitWizard
         shows={shows}
         members={members}
+        otherNames={otherNames}
         realNames={realNames}
         txnsByShow={txnsByShow}
         pendingByShow={pendingByShow}

@@ -1,5 +1,6 @@
 'use client'
 
+import { signedInAs } from '@/lib/guest'
 import { useState, useTransition } from 'react'
 import { clearOfflineData } from '@/lib/offline'
 import { useRouter } from 'next/navigation'
@@ -68,7 +69,7 @@ export function ProfileSettings({ userId, name: initialName, email, avatarUrl }:
           <div>
             <label htmlFor="profile-email" className={label}>Email</label>
             <div className="relative">
-              <Input id="profile-email" value={email} readOnly className="min-h-12 pr-10 text-base text-gray-500" />
+              <Input id="profile-email" value={signedInAs(email)} readOnly className="min-h-12 pr-10 text-base text-gray-500" />
               <Lock className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             </div>
             <p className="mt-1.5 text-xs text-gray-500">Used to sign in. It can’t be changed here.</p>
@@ -81,7 +82,7 @@ export function ProfileSettings({ userId, name: initialName, email, avatarUrl }:
       <section className="flex flex-col gap-3 rounded-2xl border border-brand-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[15px] font-bold text-gray-900">Sign out</p>
-          <p className="text-sm text-gray-500">Signed in on this device as {email}.</p>
+          <p className="text-sm text-gray-500">Signed in on this device as {signedInAs(email)}.</p>
         </div>
         <button type="button" onClick={signOut} disabled={pending}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-50 px-5 text-sm font-extrabold text-red-700 hover:bg-red-100 disabled:opacity-50">

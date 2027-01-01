@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { CalendarDays, CalendarPlus, CheckSquare, ListMusic, Plus, Wallet, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Modal } from '@/components/ui/Modal'
@@ -30,6 +31,7 @@ interface Item { key: string; label: string; icon: LucideIcon; href?: string; on
 export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
   const { workspaceId } = useMoney()
   const toast = useToast()
+  const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
   const [money, setMoney] = useState(false)
   const [task, setTask] = useState(false)
@@ -78,7 +80,8 @@ export function QuickAddMenu({ allowed }: { allowed: QuickAddAllowed }) {
     allowed.tasks && { key: 'task', label: 'Add task', icon: CheckSquare, onPick: () => openWithData(setTask) },
   ].filter(Boolean) as Item[]
 
-  if (items.length === 0) return null
+  // The split page has its own bar here, and the button would cover Confirm.
+  if (items.length === 0 || pathname === '/finance/split') return null
 
   return (
     <>

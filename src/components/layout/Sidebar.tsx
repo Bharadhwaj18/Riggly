@@ -1,6 +1,6 @@
 'use client'
 
-import { isGuest } from '@/lib/guest'
+import { isGuest, signedInAs, signedInInitial } from '@/lib/guest'
 import Link from 'next/link'
 import { clearOfflineData } from '@/lib/offline'
 import { BrandMark } from '@/components/ui/BrandMark'
@@ -135,10 +135,10 @@ export function Sidebar({ user, pendingPaymentCount = 0, notifications = [], wor
 
   const footer = (
     <div className="flex items-center gap-1.5 border-t border-sidebar-border px-3 py-2.5">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-xs font-bold text-sidebar-active-fg" title={user.email ?? ''}>
-        {user.email?.[0].toUpperCase()}
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-xs font-bold text-sidebar-active-fg" title={signedInAs(user.email)}>
+        {signedInInitial(user.email)}
       </div>
-      <p className="min-w-0 flex-1 truncate text-xs text-sidebar-muted">{user.email}</p>
+      <p className="min-w-0 flex-1 truncate text-xs text-sidebar-muted">{signedInAs(user.email)}</p>
       <Link
         href="/settings"
         aria-label="Settings"
