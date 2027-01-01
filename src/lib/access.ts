@@ -146,6 +146,10 @@ export function isLimitedMember(m: { role: string; permissions: unknown }): bool
   })
 }
 
+/** The band itself, by id and name: who shares money and can hold it. Guests and Merch crew are left out. */
+export const bandPeople = (members: { userId: string; name: string; limited: boolean }[]) =>
+  members.filter(m => !m.limited).map(m => ({ id: m.userId, name: m.name }))
+
 /** Grants still in force. */
 export const liveGrants = (grants: AccessGrant[], now: Date = new Date()) => grants.filter(g => !isPastLastDay(g.until, now))
 

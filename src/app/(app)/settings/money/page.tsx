@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getSettingsContext, getSettingsMembers } from '@/lib/settings-data'
 import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings, getCachedFinanceTotals } from '@/lib/data'
+import { bandPeople } from '@/lib/access'
 import { byId } from '@/lib/finance/ledger'
 import { AccountsManager } from '@/components/finance/AccountsManager'
 import { SettingsHeader } from '@/components/settings/SettingsHeader'
@@ -22,7 +23,7 @@ export default async function MoneySettingsPage() {
   const entryCounts = byId(totals.accounts, a => a.entries)
   const people = s.isPersonal
     ? profiles.map(p => ({ id: p.id, name: p.display_name?.trim() || 'You' }))
-    : members.map(m => ({ id: m.userId, name: m.name }))
+    : bandPeople(members)
   return (
     <>
       <SettingsHeader eyebrow={s.isPersonal ? 'Personal space' : s.workspace.name} title="Money" />
