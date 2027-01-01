@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { exportTransactions } from '@/actions/finance'
 import { useToast } from '@/components/ui/Toaster'
+import { statementCsv } from '@/lib/finance/statement'
 import { buildTransactionStatementPdf } from '@/lib/pdf/financeReports'
 import { todayISO } from '@/lib/shows'
 import { addDaysISO } from '@/lib/dates'
@@ -67,11 +68,7 @@ export function ExportModal({ members }: { members: Member[] }) {
       }
 
       if (format === 'csv') {
-        const header = 'Date,Member,Description,Amount'
-        const lines = rows.map(r =>
-          [r.date, `"${r.member}"`, `"${r.description.replace(/"/g, '""')}"`, r.amount].join(',')
-        )
-        const csv = [header, ...lines].join('\n')
+        const csv = statementCsv(rows)
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -82,7 +79,7 @@ export function ExportModal({ members }: { members: Member[] }) {
         toast('CSV downloaded', 'success')
         setOpen(false)
       } else {
-        buildTransactionStatementPdf(rows, preset, memberLabel(memberId), { currency: settings.currency, fundName: settings.fundName })
+        buildTransactionStatementPdf(rows, result.totals ?? null, preset, memberLabel(memberId), { currency: settings.currency, fundName: settings.fundName })
         toast('PDF downloaded', 'success')
         setOpen(false)
       }

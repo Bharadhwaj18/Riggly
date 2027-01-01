@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { balancesAfter, statementTotals } from '../../src/lib/finance/statement'
 import { openTestDb, sections, type Band, type TestDb } from './db'
 
 // Money: totals, history, moving it, splitting a show and undoing that, and who is allowed to.
@@ -42,6 +43,23 @@ describe('totals and history', () => {
     await entry(-120)
     await entry(300, { category: 'reimbursement' })
     expect(await balance(band.owner)).toBe(380)
+  })
+
+  it('gives the same balances and totals the exports work out for themselves', async () => {
+    const gig = await show()
+    await entry(5000, { category: 'show_fee', show: gig })
+    await entry(-750.5, { member })
+    await entry(300, { category: 'reimbursement', member })
+    await entry(-1000, { category: 'split' })
+    await entry(1000, { category: 'split', member })
+    await entry(-200, { category: 'transfer' })
+    await entry(80, { member: null })
+    type Row = { id: string; created_at: string; amount: number; category: string | null; member_id: string | null; account_id: string | null; after_total: number; after_holder: number | null }
+    const page = await owner().rpc<{ rows: Row[]; money_in: number; money_out: number }>('finance_history', { p_ws: band.id })
+    const after = balancesAfter(page.rows)
+    expect(page.rows).toHaveLength(7)
+    for (const r of page.rows) expect(after.get(r.id)).toEqual({ holder: r.after_holder, fund: r.after_total })
+    expect(statementTotals(page.rows)).toEqual({ money_in: page.money_in, money_out: page.money_out })
   })
 
   it('searches the exact text typed, not as a pattern', async () => {

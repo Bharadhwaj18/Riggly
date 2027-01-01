@@ -2,14 +2,16 @@
 
 import { changesHowItCounts, countedInSplit } from '@/lib/finance/late-entries'
 import { accountColumn, validateTransactionWrite, type TransactionInput } from '@/lib/finance/entry-rules'
-import { formatMoney } from '@/lib/finance/settings'
+import { categoryLabel, formatMoney } from '@/lib/finance/settings'
+import { loadAllHistory, type HistoryRow } from '@/lib/finance/ledger'
+import { statementTotals, type StatementRow, type StatementTotals } from '@/lib/finance/statement'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { allRows } from '@/lib/supabase/all-rows'
 import { todayISO } from '@/lib/shows'
-import { getCachedAllProfiles, getCachedFinanceAccounts, getCachedFinanceSettings } from '@/lib/data'
-import { accountIdOf, isAccountValue } from '@/lib/finance/accounts'
+import { getCachedAllProfilesWithCrew, getCachedFinanceAccounts, getCachedFinanceProjects, getCachedFinanceSettings } from '@/lib/data'
+import { accountIdOf, holderName, isAccountValue } from '@/lib/finance/accounts'
 import { getWorkspaceContext, isCurrentTreasurer, isFinanceApprover, requireWorkspaceId } from '@/lib/workspace'
 import { sendNotification, sendNotificationToAll } from '@/actions/notifications'
 import type { Json } from '@/types/database'
@@ -370,47 +372,53 @@ export async function undoSplit(runId: string): Promise<{ error?: string }> {
   return {}
 }
 
+/** What the History table shows, for a date range and (optionally) one holder: newest recorded first, balances included. */
 export async function exportTransactions(filters: {
   dateFrom?: string
   dateTo?: string
   memberId?: string | 'all' | 'fund'
-}): Promise<{ data?: { date: string; member: string; description: string; amount: number }[]; error?: string }> {
-  const accounts = await getCachedFinanceAccounts()
+}): Promise<{ data?: StatementRow[]; totals?: StatementTotals; error?: string }> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
   const workspaceId = await requireWorkspaceId()
-  const accountFilter = filters.memberId ? accountIdOf(filters.memberId) : null
-  let txns
+  const holder = !filters.memberId || filters.memberId === 'all' ? null : filters.memberId === 'fund' ? 'none' : filters.memberId
+  const [accounts, profiles, projects, settings] = await Promise.all([
+    getCachedFinanceAccounts(), getCachedAllProfilesWithCrew(), getCachedFinanceProjects(), getCachedFinanceSettings(),
+  ])
+
+  let entries: HistoryRow[], shows: { id: string; title: string }[]
   try {
-    txns = await allRows((from, to) => {
-      let query = supabase
-        .from('finance_transactions')
-        .select('id, date, member_id, account_id, description, amount', { count: 'exact' })
-        .eq('workspace_id', workspaceId)
-      if (filters.dateFrom) query = query.gte('date', filters.dateFrom)
-      if (filters.dateTo) query = query.lte('date', filters.dateTo)
-      if (accountFilter) query = query.eq('account_id', accountFilter)
-      else if (filters.memberId === 'fund') query = query.is('member_id', null).is('account_id', null)
-      else if (filters.memberId && filters.memberId !== 'all') query = query.eq('member_id', filters.memberId)
-      return query.order('date', { ascending: false }).order('id').range(from, to)
-    })
+    [entries, shows] = await Promise.all([
+      loadAllHistory(supabase, workspaceId, { holder }),
+      allRows((from, to) => supabase.from('shows').select('id, title', { count: 'exact' }).eq('workspace_id', workspaceId).order('id').range(from, to)),
+    ])
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Couldn’t read the entries. Try again.' }
   }
+  // The balances come worked out over every entry, so narrowing to the dates afterwards leaves them right.
+  entries = entries.filter(t => (!filters.dateFrom || t.date >= filters.dateFrom) && (!filters.dateTo || t.date <= filters.dateTo))
 
-  const profiles = { data: await getCachedAllProfiles() }
-  const nameMap = new Map((profiles.data ?? []).map(p => [p.id, p.display_name ?? 'Member']))
+  const names = new Map(profiles.map(p => [p.id, p.display_name ?? 'Member']))
+  const showTitles = new Map(shows.map(s => [s.id, s.title]))
+  const projectNames = new Map(projects.map(p => [p.id, p.name]))
 
-  const rows = txns.map(t => ({
-    date: t.date,
-    member: t.account_id ? (accounts.find(a => a.id === t.account_id)?.name ?? 'Account') : t.member_id ? (nameMap.get(t.member_id) ?? 'Unknown') : 'Unattributed',
-    description: t.description,
-    amount: t.amount,
-  }))
-
-  return { data: rows }
+  return {
+    data: entries.map(t => ({
+      date: t.date,
+      description: t.description,
+      member: holderName(t, accounts, id => (id === null ? 'Unattributed' : names.get(id) ?? 'Unknown')),
+      amount: t.amount,
+      member_balance: t.after_holder,
+      fund_after: t.after_total,
+      show: t.show_id ? showTitles.get(t.show_id) ?? 'Deleted show' : '',
+      category: t.category ? categoryLabel(settings, t.category) : '',
+      project: t.project_id ? projectNames.get(t.project_id) ?? 'Deleted project' : '',
+      tags: t.tags ?? [],
+    })),
+    totals: statementTotals(entries),
+  }
 }
 
 // ---- Treasurer approval ------------------------------------------------------------------

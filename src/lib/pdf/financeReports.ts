@@ -6,6 +6,7 @@ import { formatMoneyPdf } from '@/lib/finance/settings'
 import type { Report, memberStatement } from '@/lib/finance/report'
 import { fmtDate, rangeText } from '@/lib/finance/report'
 import type { Sheet, Cell } from '@/lib/xlsx'
+import { statementColumns, type StatementRow, type StatementTotals } from '@/lib/finance/statement'
 
 /** How a workspace names and formats its money in reports. Missing values keep the old defaults. */
 export interface ReportMoney { currency?: string; fundName?: string; ruleText?: string }
@@ -26,6 +27,10 @@ let fund = 'Band Fund'
 function fmt(n: number) {
   return formatMoneyPdf(n, currency)
 }
+/** A balance or a net: a minus when it's below zero, nothing in front otherwise. */
+function plain(n: number) {
+  return `${n < 0 ? '-' : ''}${fmt(n)}`
+}
 function signed(n: number) {
   return `${n >= 0 ? '+' : '-'} ${fmt(n)}`
 }
@@ -33,36 +38,58 @@ function today(at: Date = new Date()) {
   return at.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: IST_TIME_ZONE })
 }
 
-export interface StatementRow { date: string; member: string; description: string; amount: number }
+/**
+ * Column widths for a table with many columns: numbers and dates get exactly the room they need (so an amount never
+ * breaks over two lines) and the text columns share what is left. Headings wrap.
+ */
+function fitColumns(pdf: PdfDoc, head: string[], body: string[][], fixed: boolean[], right: boolean[], fontSize: number, pad: number) {
+  const wide = (text: string, bold: boolean) => {
+    pdf.doc.setFont('helvetica', bold ? 'bold' : 'normal')
+    pdf.doc.setFontSize(fontSize)
+    return pdf.doc.getTextWidth(text)
+  }
+  return Object.fromEntries(head.map((h, i) => {
+    if (!fixed[i]) return [i, { cellWidth: 'auto' as const }]
+    const widest = Math.max(...h.split(' ').map(w => wide(w, true)), ...body.map(r => wide(r[i], true)))
+    return [i, { cellWidth: widest + pad * 2 + 0.5, halign: right[i] ? 'right' as const : 'left' as const }]
+  }))
+}
 
-/** The Finance page's "Export" — a plain, clean statement table. */
-export function buildTransactionStatementPdf(rows: StatementRow[], rangeLabel: string, memberLabel: string, money?: ReportMoney) {
+/** The Finance page's "Export": the History table on paper, sideways so every column fits. */
+export function buildTransactionStatementPdf(rows: StatementRow[], totals: StatementTotals | null, rangeLabel: string, memberLabel: string, money?: ReportMoney) {
   applyReportMoney(money)
-  const total = rows.reduce((s, r) => s + r.amount, 0)
-
   const pdf = new PdfDoc({
     title: `${APP_NAME} Finance Statement`,
     subtitleLines: [`${rangeLabel} · ${memberLabel}`, `Generated ${today()}`],
     footerNote: `${APP_NAME} Finance Statement`,
+    landscape: true,
   })
 
+  const cols = statementColumns(rows, { dropEmpty: true })
+  const head = cols.map(c => c.header)
+  const body = rows.map(r => cols.map(c => {
+    const v = c.value(r)
+    if (v === null) return '-'
+    if (typeof v === 'number') return c.header === 'Amount' ? signed(v) : plain(v)
+    return c.kind === 'date' ? fmtDate(v) : v
+  }))
+  const amountCol = head.indexOf('Amount')
+  const fontSize = 8, pad = 2
   autoTable(pdf.doc, {
     ...TABLE_THEME,
+    styles: { ...TABLE_THEME.styles, fontSize, cellPadding: { top: 1.8, bottom: 1.8, left: pad, right: pad } },
     startY: pdf.y + 2,
-    head: [['Date', 'Member', 'Description', 'Amount']],
-    body: rows.map(r => [r.date, r.member, r.description, signed(r.amount)]),
-    columnStyles: {
-      0: { cellWidth: 22 },
-      1: { cellWidth: 30 },
-      2: { cellWidth: 'auto' },
-      3: { cellWidth: 'wrap', halign: 'right' },
-    },
+    head: [head],
+    body,
+    columnStyles: fitColumns(pdf, head, body, cols.map(c => c.kind !== 'text'), cols.map(c => c.kind === 'money'), fontSize, pad),
     didParseCell: data => {
-      if (data.section === 'body' && data.column.index === 3) {
-        const amount = rows[data.row.index].amount
-        data.cell.styles.textColor = amount >= 0 ? COLORS.positive : COLORS.negative
+      if (cols[data.column.index].kind === 'money') data.cell.styles.halign = 'right'
+      if (data.section !== 'body') return
+      const v = cols[data.column.index].value(rows[data.row.index])
+      if (data.column.index === amountCol) {
+        data.cell.styles.textColor = Number(v) >= 0 ? COLORS.positive : COLORS.negative
         data.cell.styles.fontStyle = 'bold'
-      }
+      } else if (typeof v === 'number' && v < 0) data.cell.styles.textColor = COLORS.negative
     },
     didDrawPage: pdf.onAutoTablePageDrawn,
   })
@@ -70,10 +97,15 @@ export function buildTransactionStatementPdf(rows: StatementRow[], rangeLabel: s
   pdf.syncAfterAutoTable((pdf.doc as any).lastAutoTable.finalY)
 
   pdf.divider(4, 5)
-  pdf.keyValueRow(`Total (${rows.length} transaction${rows.length === 1 ? '' : 's'})`, signed(total), {
+  if (totals) {
+    pdf.keyValueRow('Money in', fmt(totals.money_in), { valueColor: COLORS.positive })
+    pdf.keyValueRow('Money out', fmt(totals.money_out), { valueColor: COLORS.negative })
+  }
+  const net = totals ? totals.money_in - totals.money_out : rows.reduce((s, r) => s + r.amount, 0)
+  pdf.keyValueRow(`Net (${rows.length} transaction${rows.length === 1 ? '' : 's'})`, signed(net), {
     bold: true,
     size: 10.5,
-    valueColor: total >= 0 ? COLORS.positive : COLORS.negative,
+    valueColor: net >= 0 ? COLORS.positive : COLORS.negative,
   })
 
   pdf.save(`${APP_SLUG}-finance-${todayISO()}.pdf`)
@@ -398,27 +430,34 @@ export function buildGroupedReportPdf(input: {
 
 function cellText(v: Cell, kind: string | undefined) {
   if (v === null || v === undefined || v === '') return ''
-  if (typeof v === 'number') return kind === 'money' ? fmt(v) : kind === 'percent' ? `${v}%` : String(v)
+  if (typeof v === 'number') return kind === 'money' ? plain(v) : kind === 'percent' ? `${v}%` : String(v)
   return kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : v
 }
 
-/** Any report's tables as a PDF: the same tables as the screen and the Excel file, minus the wide columns. */
+/** Any report's tables as a PDF: the same tables, with the same columns, as the screen and the Excel file. Wide ones turn the page sideways. */
 export function buildSheetsPdf(input: { title: string; period: string; sheets: Sheet[]; fileName: string; money?: ReportMoney }) {
   applyReportMoney(input.money)
-  const pdf = new PdfDoc({ title: input.title, subtitleLines: [input.period, `Generated ${today()}`], footerNote: `${APP_NAME} · ${input.title}` })
+  const pdf = new PdfDoc({ title: input.title, subtitleLines: [input.period, `Generated ${today()}`], footerNote: `${APP_NAME} · ${input.title}`, landscape: input.sheets.some(s => s.columns.length > 6) })
   const many = input.sheets.length > 1
   input.sheets.forEach((sheet, si) => {
-    const cols = sheet.columns.map((c, i) => ({ c, i })).filter(x => x.c.pdf !== false)
+    const cols = sheet.columns
     if (many || si > 0) pdf.sectionHeading(sheet.name)
     if (sheet.rows.length === 0) { pdf.paragraph('Nothing to show for this period.', { gap: 2 }); return }
     const rows = sheet.total ? [...sheet.rows, sheet.total] : sheet.rows
+    const head = cols.map(c => c.header)
+    const body = rows.map(r => cols.map((c, i) => cellText(r[i], c.kind)))
+    const isNumber = cols.map(c => c.kind === 'money' || c.kind === 'number' || c.kind === 'percent')
+    const fontSize = cols.length > 12 ? 6 : cols.length > 6 ? 8 : 9
+    const pad = cols.length > 12 ? 1 : cols.length > 6 ? 2 : 3
     autoTable(pdf.doc, {
       ...TABLE_THEME,
+      styles: { ...TABLE_THEME.styles, fontSize, cellPadding: { top: 2.2, bottom: 2.2, left: pad, right: pad } },
       startY: pdf.y + 1,
-      head: [cols.map(x => x.c.header)],
-      body: rows.map(r => cols.map(x => cellText(r[x.i], x.c.kind))),
-      columnStyles: Object.fromEntries(cols.map((x, k) => [k, x.c.kind === 'money' || x.c.kind === 'number' || x.c.kind === 'percent' ? { halign: 'right' as const, cellWidth: 'wrap' as const } : { cellWidth: 'auto' as const }])),
+      head: [head],
+      body,
+      columnStyles: fitColumns(pdf, head, body, cols.map((c, i) => isNumber[i] || c.kind === 'date'), isNumber, fontSize, pad),
       didParseCell: data => {
+        if (isNumber[data.column.index]) data.cell.styles.halign = 'right'
         if (sheet.total && data.section === 'body' && data.row.index === rows.length - 1) data.cell.styles.fontStyle = 'bold'
       },
       didDrawPage: pdf.onAutoTablePageDrawn,

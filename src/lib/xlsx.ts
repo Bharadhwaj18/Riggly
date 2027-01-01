@@ -11,8 +11,6 @@ export interface SheetColumn {
   header: string
   kind?: CellKind
   width?: number
-  /** Left out of the PDF (which is narrower than a spreadsheet) when false. Always in Excel, CSV and on screen. */
-  pdf?: boolean
 }
 export interface Sheet {
   /** Tab name. Excel allows 31 characters and no : \ / ? * [ ] */

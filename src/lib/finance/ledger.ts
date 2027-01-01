@@ -103,11 +103,11 @@ export function historyQuery(f: HistoryFilters, show = HISTORY_PAGE): string {
 }
 
 /** `labelOf` turns a category key into its name, so searching "Food" finds entries filed under it ('' is no category). */
-export async function loadHistory(supabase: SupabaseClient<Database>, workspaceId: string, f: Partial<HistoryFilters>, limit: number, categories: string[] = [], labelOf: (key: string) => string = k => k): Promise<HistoryPage> {
+export async function loadHistory(supabase: SupabaseClient<Database>, workspaceId: string, f: Partial<HistoryFilters>, limit: number, categories: string[] = [], labelOf: (key: string) => string = k => k, offset = 0): Promise<HistoryPage> {
   const q = f.q?.trim().toLowerCase() ?? ''
   const account = f.holder?.startsWith('acct:') ? f.holder.slice(5) : null
   const { data, error } = await supabase.rpc('finance_history', {
-    p_ws: workspaceId, p_limit: limit,
+    p_ws: workspaceId, p_limit: limit, p_offset: offset,
     p_dir: f.dir ?? null, p_kind: f.kind ?? null,
     p_member: account ? null : f.holder ?? null, p_account: account,
     p_category: f.category ?? null, p_tag: f.tag ?? null, p_project: f.project ?? null,
@@ -116,4 +116,14 @@ export async function loadHistory(supabase: SupabaseClient<Database>, workspaceI
   })
   if (error) throw new Error(error.message)
   return data as unknown as HistoryPage
+}
+
+/** Every matching entry with its balances, read in big pages. */
+export async function loadAllHistory(supabase: SupabaseClient<Database>, workspaceId: string, f: Partial<HistoryFilters>, pageSize = 5000): Promise<HistoryRow[]> {
+  const rows: HistoryRow[] = []
+  for (;;) {
+    const page = await loadHistory(supabase, workspaceId, f, pageSize, [], k => k, rows.length)
+    rows.push(...page.rows)
+    if (page.rows.length === 0 || rows.length >= page.count) return rows
+  }
 }

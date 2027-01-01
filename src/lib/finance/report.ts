@@ -4,6 +4,7 @@
  * downloads and the tests all read the same numbers.
  */
 import { computeTds } from './tds'
+import { balancesAfter } from './statement'
 import { isPayout, isTransfer } from './totals'
 import { REIMBURSEMENT_KEY } from './settings'
 import type { SplitRunPayment, SplitRunReport, SplitRunShow } from '@/types/split-run'
@@ -303,6 +304,8 @@ export interface Report {
   showShares: ShowShare[]
   expenses: PackEntry[]
   ledger: PackEntry[]
+  /** What the holder and the whole fund had after each entry, by entry id. */
+  ledgerBalances: ReturnType<typeof balancesAfter>
   splits: SplitLine[]
   splitPayments: SplitPaymentLine[]
   fundLog: FundLogLine[]
@@ -591,6 +594,7 @@ export function buildReport(input: PackInput, range: ReportRange, filters: Filte
     showShares,
     expenses,
     ledger: entries,
+    ledgerBalances: balancesAfter(input.entries),
     splits,
     splitPayments,
     fundLog,

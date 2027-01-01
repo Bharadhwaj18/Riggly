@@ -42,6 +42,8 @@ export interface PdfDocOptions {
   subtitleLines?: string[]
   /** Short label repeated small in every page's footer (e.g. app + doc name). */
   footerNote: string
+  /** Sideways pages, for tables with many columns. */
+  landscape?: boolean
 }
 
 export class PdfDoc {
@@ -49,10 +51,15 @@ export class PdfDoc {
   /** Current write cursor, in mm from the top of the page. */
   y: number = MARGIN.top
   private opts: PdfDocOptions
+  /** The page's size in mm, whichever way round it is. */
+  readonly w: number
+  readonly h: number
 
   constructor(opts: PdfDocOptions) {
     this.opts = opts
-    this.doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+    this.w = opts.landscape ? PAGE_H : PAGE_W
+    this.h = opts.landscape ? PAGE_W : PAGE_H
+    this.doc = new jsPDF({ orientation: opts.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' })
     this.drawHeader()
   }
 
@@ -82,9 +89,9 @@ export class PdfDoc {
       if (lines.length) ty += lines.length * 4.6
       const bandH = Math.max(27, (lines.length ? ty : 22) + 4)
       doc.setFillColor(COLORS.accentDark)
-      doc.rect(0, 0, PAGE_W, bandH, 'F')
+      doc.rect(0, 0, this.w, bandH, 'F')
       doc.setFillColor(COLORS.accent)
-      doc.rect(0, bandH, PAGE_W, 1.2, 'F')
+      doc.rect(0, bandH, this.w, 1.2, 'F')
 
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(18)
@@ -105,14 +112,14 @@ export class PdfDoc {
     } else {
       // Later pages: a slim green bar and the title in green, so the document still reads as one.
       doc.setFillColor(COLORS.accentDark)
-      doc.rect(0, 0, PAGE_W, 3, 'F')
+      doc.rect(0, 0, this.w, 3, 'F')
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(11)
       doc.setTextColor(COLORS.accentDark)
       doc.text(this.opts.title, MARGIN.left, 12)
       doc.setDrawColor(COLORS.border)
       doc.setLineWidth(0.4)
-      doc.line(MARGIN.left, 16, PAGE_W - MARGIN.right, 16)
+      doc.line(MARGIN.left, 16, this.w - MARGIN.right, 16)
       ruleY = 16
     }
 
@@ -134,7 +141,7 @@ export class PdfDoc {
 
   /** Ensures `height` mm of room remains below the cursor, starting a new page first if not. */
   ensure(height: number) {
-    if (this.y + height > CONTENT_BOTTOM) this.newPage()
+    if (this.y + height > (this.h - MARGIN.bottom)) this.newPage()
   }
 
   /** Sync the cursor/page bookkeeping after handing control to autoTable, which manages its own pagination. */
@@ -178,12 +185,12 @@ export class PdfDoc {
     if (rightText) {
       const w = doc.getTextWidth(rightText)
       doc.setTextColor(COLORS.accentDark)
-      doc.text(rightText, PAGE_W - MARGIN.right - w, this.y + 5)
+      doc.text(rightText, this.w - MARGIN.right - w, this.y + 5)
     }
     this.y += 7.5
     doc.setDrawColor(COLORS.accent)
     doc.setLineWidth(0.6)
-    doc.line(MARGIN.left, this.y, PAGE_W - MARGIN.right, this.y)
+    doc.line(MARGIN.left, this.y, this.w - MARGIN.right, this.y)
     this.y += 5
   }
 
@@ -193,7 +200,7 @@ export class PdfDoc {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(size)
     doc.setTextColor(opts.color ?? COLORS.sub)
-    const lines: string[] = doc.splitTextToSize(text, CONTENT_W)
+    const lines: string[] = doc.splitTextToSize(text, (this.w - MARGIN.left - MARGIN.right))
     const lineHeight = size * 0.42
     this.ensure(lines.length * lineHeight + (opts.gap ?? 4))
     for (const line of lines) {
@@ -209,7 +216,7 @@ export class PdfDoc {
     this.y += gapBefore
     this.doc.setDrawColor(COLORS.border)
     this.doc.setLineWidth(0.25)
-    this.doc.line(MARGIN.left, this.y, PAGE_W - MARGIN.right, this.y)
+    this.doc.line(MARGIN.left, this.y, this.w - MARGIN.right, this.y)
     this.y += gapAfter
   }
 
@@ -224,7 +231,7 @@ export class PdfDoc {
     doc.text(label, MARGIN.left, this.y)
     doc.setTextColor(opts.valueColor ?? COLORS.ink)
     const vw = doc.getTextWidth(value)
-    doc.text(value, PAGE_W - MARGIN.right - vw, this.y)
+    doc.text(value, this.w - MARGIN.right - vw, this.y)
     this.y += size * 0.55
   }
 
@@ -255,7 +262,7 @@ export class PdfDoc {
     doc.setDrawColor(COLORS.border)
     doc.setFillColor('#ffffff')
     doc.setLineWidth(0.3)
-    doc.roundedRect(MARGIN.left, top, CONTENT_W, cardH, 2, 2, 'FD')
+    doc.roundedRect(MARGIN.left, top, (this.w - MARGIN.left - MARGIN.right), cardH, 2, 2, 'FD')
 
     let cy = top + padY + 3.5
     doc.setFont('helvetica', 'bold')
@@ -265,7 +272,7 @@ export class PdfDoc {
     if (input.titleRight) {
       doc.setFontSize(10.5)
       const w = doc.getTextWidth(input.titleRight)
-      doc.text(input.titleRight, PAGE_W - MARGIN.right - padX - w, cy)
+      doc.text(input.titleRight, this.w - MARGIN.right - padX - w, cy)
     }
     cy += titleH
 
@@ -277,21 +284,21 @@ export class PdfDoc {
       doc.text(line.label, x, cy)
       doc.setTextColor(line.valueColor ?? (line.muted ? COLORS.faint : COLORS.ink))
       const vw = doc.getTextWidth(line.value)
-      doc.text(line.value, PAGE_W - MARGIN.right - padX - vw, cy)
+      doc.text(line.value, this.w - MARGIN.right - padX - vw, cy)
       cy += lineH
     }
 
     if (input.total) {
       doc.setDrawColor(COLORS.border)
       doc.setLineWidth(0.25)
-      doc.line(MARGIN.left + padX, cy - lineH + 2.2, PAGE_W - MARGIN.right - padX, cy - lineH + 2.2)
+      doc.line(MARGIN.left + padX, cy - lineH + 2.2, this.w - MARGIN.right - padX, cy - lineH + 2.2)
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(9.5)
       doc.setTextColor(COLORS.sub)
       doc.text(input.total.label, MARGIN.left + padX, cy + 1)
       doc.setTextColor(input.total.valueColor ?? COLORS.ink)
       const vw = doc.getTextWidth(input.total.value)
-      doc.text(input.total.value, PAGE_W - MARGIN.right - padX - vw, cy + 1)
+      doc.text(input.total.value, this.w - MARGIN.right - padX - vw, cy + 1)
       cy += lineH
     }
 
@@ -313,17 +320,17 @@ export class PdfDoc {
     const total = this.doc.getNumberOfPages()
     for (let i = 1; i <= total; i++) {
       this.doc.setPage(i)
-      const ruleY = PAGE_H - MARGIN.bottom + 6
+      const ruleY = this.h - MARGIN.bottom + 6
       this.doc.setDrawColor(COLORS.border)
       this.doc.setLineWidth(0.3)
-      this.doc.line(MARGIN.left, ruleY, PAGE_W - MARGIN.right, ruleY)
+      this.doc.line(MARGIN.left, ruleY, this.w - MARGIN.right, ruleY)
       this.doc.setFont('helvetica', 'normal')
       this.doc.setFontSize(8)
       this.doc.setTextColor(COLORS.sub)
       this.doc.text(this.opts.footerNote, MARGIN.left, ruleY + 5)
       const label = `Page ${i} of ${total}`
       const w = this.doc.getTextWidth(label)
-      this.doc.text(label, PAGE_W - MARGIN.right - w, ruleY + 5)
+      this.doc.text(label, this.w - MARGIN.right - w, ruleY + 5)
     }
   }
 

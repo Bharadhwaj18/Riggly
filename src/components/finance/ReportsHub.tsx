@@ -85,10 +85,10 @@ export function ReportsHub({ band, today, entries, shows, runs, pending, memberN
   const prevReport = useMemo(() => (prev ? buildReport(input, prev.range, filters, options) : null), [input, prev, filters, options])
 
   const names: ReportNames = useMemo(() => ({
-    band, fundName: settings.fundName, memberNames, accountNames, showTitles, categoryLabel: label,
+    band, fundName: settings.fundName, memberNames, accountNames, showTitles, projectNames, categoryLabel: label,
     generated: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [band, settings, memberNames, accountNames, showTitles])
+  }), [band, settings, memberNames, accountNames, showTitles, projectNames])
 
   const money$ = { currency: settings.currency, fundName: settings.fundName }
   const info = PRESETS.find(p => p.key === preset)!

@@ -25,11 +25,12 @@ export interface ReportNames {
   memberNames: Record<string, string>
   accountNames: Record<string, string>
   showTitles: Record<string, string>
+  projectNames: Record<string, string>
   categoryLabel: (key: string | null) => string
   generated: string
 }
 
-const money = (header: string, pdf = true) => ({ header, kind: 'money' as const, pdf })
+const money = (header: string) => ({ header, kind: 'money' as const })
 const round = (x: number) => Math.round(x * 100) / 100
 
 export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[] {
@@ -73,9 +74,9 @@ export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[]
           name: 'Shows',
           intro: intro('Breakdown by show', 'Each show’s own money, whatever dates its entries have. Shows are picked by the show date.'),
           columns: [
-            { header: 'Date', kind: 'date' }, { header: 'Show', width: 32 }, { header: 'Venue', width: 22, pdf: false }, { header: 'Contact', width: 18, pdf: false },
-            money('Booked fee', false), money('Received'), { header: 'TDS %', kind: 'percent', pdf: false }, money('TDS', false), money('Gross (received + TDS)', false),
-            { header: 'TDS certificate', pdf: false }, { header: 'TDS filed', pdf: false }, money('Expenses'), money('Net'), money(n.fundName), { header: 'Split date', kind: 'date', pdf: false }, { header: 'Payment reference', width: 20, pdf: false },
+            { header: 'Date', kind: 'date' }, { header: 'Show', width: 32 }, { header: 'Venue', width: 22 }, { header: 'Contact', width: 18 },
+            money('Booked fee'), money('Received'), { header: 'TDS %', kind: 'percent' }, money('TDS'), money('Gross (received + TDS)'),
+            { header: 'TDS certificate' }, { header: 'TDS filed' }, money('Expenses'), money('Net'), money(n.fundName), { header: 'Split date', kind: 'date' }, { header: 'Payment reference', width: 20 },
           ],
           rows: r.shows.map(x => [x.date, x.title, x.venue, x.contact, x.bookedFee, x.received, x.tdsPercent, x.tds, x.gross, x.certificateReceived, x.tdsFiled, x.expenses, x.net, x.bandFund, x.splitDate, x.paymentRef]),
           total: ['', 'Total', '', '', null, round(r.shows.reduce((t, x) => t + x.received, 0)), null, round(r.shows.reduce((t, x) => t + x.tds, 0)), round(r.shows.reduce((t, x) => t + x.gross, 0)), '', '', round(r.shows.reduce((t, x) => t + x.expenses, 0)), round(r.shows.reduce((t, x) => t + x.net, 0)), null, '', ''],
@@ -93,13 +94,13 @@ export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[]
         {
           name: 'Splits',
           intro: intro('Split record'),
-          columns: [{ header: 'Date', kind: 'date' }, { header: 'Show(s)', width: 40 }, money('Total net'), money(n.fundName), { header: 'Transfers', kind: 'number' }, { header: 'Paid', kind: 'number' }, { header: 'Pending', kind: 'number' }, { header: 'Note', width: 26, pdf: false }],
+          columns: [{ header: 'Date', kind: 'date' }, { header: 'Show(s)', width: 40 }, money('Total net'), money(n.fundName), { header: 'Transfers', kind: 'number' }, { header: 'Paid', kind: 'number' }, { header: 'Pending', kind: 'number' }, { header: 'Note', width: 26 }],
           rows: r.splits.map(x => [x.date, x.shows, x.totalNet, x.bandFund, x.transfers, x.paid, x.pending, x.rebuilt ? 'Rebuilt from old records' : '']),
         },
         {
           name: 'Payments',
           intro: intro('Who pays whom'),
-          columns: [{ header: 'Split date', kind: 'date' }, { header: 'Show(s)', width: 34, pdf: false }, { header: 'From', width: 20 }, { header: 'To', width: 20 }, money('Amount'), { header: 'Status', width: 18 }],
+          columns: [{ header: 'Split date', kind: 'date' }, { header: 'Show(s)', width: 34 }, { header: 'From', width: 20 }, { header: 'To', width: 20 }, money('Amount'), { header: 'Status', width: 18 }],
           rows: r.splitPayments.map(x => [x.splitDate, x.shows, x.from, x.to, x.amount, x.status]),
         },
       ]
@@ -116,7 +117,7 @@ export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[]
         {
           name: 'By split',
           intro: intro('Every share, split by split'),
-          columns: [{ header: 'Person', width: 22 }, { header: 'Split date', kind: 'date' }, { header: 'Show(s)', width: 40 }, money('Share (income)'), money('Paid back'), { header: 'Note', width: 44, pdf: false }],
+          columns: [{ header: 'Person', width: 22 }, { header: 'Split date', kind: 'date' }, { header: 'Show(s)', width: 40 }, money('Share (income)'), money('Paid back'), { header: 'Note', width: 44 }],
           rows: r.earnings.map(l => [l.member, l.splitDate, l.shows, l.share, l.reimbursed, l.note ?? '']),
         },
       ]
@@ -133,7 +134,7 @@ export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[]
         {
           name: 'Every expense',
           intro: intro('Every expense'),
-          columns: [{ header: 'Date', kind: 'date' }, { header: 'Category', width: 18 }, { header: 'Description', width: 40 }, { header: 'Paid by', width: 20 }, { header: 'Show', width: 28, pdf: false }, money('Amount')],
+          columns: [{ header: 'Date', kind: 'date' }, { header: 'Category', width: 18 }, { header: 'Description', width: 40 }, { header: 'Paid by', width: 20 }, { header: 'Show', width: 28 }, money('Amount')],
           rows: r.expenses.map(e => [e.date, n.categoryLabel(e.category), e.description, who(e), showOf(e), -e.amount]),
           total: ['', '', 'Total', '', '', s.totalExpenses],
         },
@@ -144,7 +145,7 @@ export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[]
         {
           name: `${n.fundName} by split`,
           intro: intro(`${n.fundName} held by each person, before and after every split`, '"After" is once everyone in that split has been paid.'),
-          columns: [{ header: 'Split date', kind: 'date' }, { header: 'Show(s)', width: 36 }, { header: 'Held by', width: 22 }, money('Before'), money('After'), money('Change'), { header: 'Source', width: 24, pdf: false }],
+          columns: [{ header: 'Split date', kind: 'date' }, { header: 'Show(s)', width: 36 }, { header: 'Held by', width: 22 }, money('Before'), money('After'), money('Change'), { header: 'Source', width: 24 }],
           rows: r.fundLog.map(l => [l.splitDate, l.shows, l.holder, l.before, l.after, l.change, l.source]),
         },
         {
@@ -160,7 +161,7 @@ export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[]
       return [{
         name: 'TDS',
         intro: intro('TDS by show'),
-        columns: [{ header: 'Date', kind: 'date' }, { header: 'Show', width: 32 }, money('Received'), { header: 'TDS %', kind: 'percent' }, money('TDS'), money('Gross (received + TDS)', false), { header: 'Certificate' }, { header: 'Filed' }],
+        columns: [{ header: 'Date', kind: 'date' }, { header: 'Show', width: 32 }, money('Received'), { header: 'TDS %', kind: 'percent' }, money('TDS'), money('Gross (received + TDS)'), { header: 'Certificate' }, { header: 'Filed' }],
         rows: r.tds.map(t => [t.date, t.title, t.received, t.percent, t.tds, t.gross, t.certificate ? 'Yes' : 'No', t.filed ? 'Yes' : 'No']),
         total: ['', 'Total', round(r.tds.reduce((t, x) => t + x.received, 0)), null, round(r.tds.reduce((t, x) => t + x.tds, 0)), round(r.tds.reduce((t, x) => t + x.gross, 0)), '', ''],
       }]
@@ -185,12 +186,14 @@ export function reportSheets(preset: Preset, r: Report, n: ReportNames): Sheet[]
 export function everythingSheets(r: Report, n: ReportNames): Sheet[] {
   const ledger: Sheet = {
     name: 'Ledger',
-    intro: [`${n.band}: Every entry`, `${r.label} (${rangeText(r.range)})`, 'Split payouts and moved money aren’t income or spending; they show money changing hands.'],
-    columns: [{ header: 'Date', kind: 'date' }, { header: 'Type', width: 14 }, { header: 'Category', width: 18 }, { header: 'Description', width: 40 }, { header: 'Person or account', width: 20 }, { header: 'Show', width: 28 }, { header: 'Amount', kind: 'money' }],
+    intro: [`${n.band}: Every entry`, `${r.label} (${rangeText(r.range)})`, 'Split payouts and moved money aren’t income or spending; they show money changing hands.', 'Balances are in the order entries were recorded, as in History.'],
+    columns: [{ header: 'Date', kind: 'date' }, { header: 'Type', width: 14 }, { header: 'Category', width: 18 }, { header: 'Description', width: 40 }, { header: 'Person or account', width: 20 }, { header: 'Show', width: 28 }, { header: 'Project', width: 18 }, { header: 'Tags', width: 18 }, money('Amount'), money('Balance after'), money('Fund after')],
     rows: r.ledger.map(e => [
       e.date, entryKind(e), n.categoryLabel(e.category), e.description,
       e.account_id ? n.accountNames[e.account_id] ?? 'Band account' : e.member_id ? n.memberNames[e.member_id] ?? 'Former member' : '',
-      e.show_id ? n.showTitles[e.show_id] ?? 'Deleted show' : '', e.amount,
+      e.show_id ? n.showTitles[e.show_id] ?? 'Deleted show' : '',
+      e.project_id ? n.projectNames[e.project_id] ?? 'Deleted project' : '', e.tags.map(t => `#${t}`).join(' '),
+      e.amount, r.ledgerBalances.get(e.id)?.holder ?? null, r.ledgerBalances.get(e.id)?.fund ?? null,
     ]),
   }
   return [
